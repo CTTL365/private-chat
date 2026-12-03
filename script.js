@@ -90,7 +90,8 @@ $("close-modal").addEventListener("click",()=>addDialog.close());
 $("add-room-form").addEventListener("submit",async event=>{
   event.preventDefault(); const status=$("create-room-status"), button=event.currentTarget.querySelector("button[type=submit]"); button.disabled=true; status.textContent="Creating room…";
   try {
-    const data=await fetch(API_BASE+"/api/admin/rooms",{method:"POST",headers:{"Content-Type":"application/json","X-Admin-Key":$("admin-key").value},body:JSON.stringify({name:$("new-room-name").value,password:$("new-room-password").value})}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||"Could not create room.");return d;});
+    const firstRoom = rooms.length === 0;
+    const data=await fetch(API_BASE+(firstRoom?"/api/setup":"/api/admin/rooms"),{method:"POST",headers:{"Content-Type":"application/json",...(!firstRoom?{"X-Admin-Key":$("admin-key").value}:{})},body:JSON.stringify({name:$("new-room-name").value,password:$("new-room-password").value})}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||"Could not create room.");return d;});
     $("admin-key").value=""; $("new-room-name").value=""; $("new-room-password").value=""; addDialog.close(); await loadRooms(); const room=rooms.find(x=>x.id===data.room.id); if(room) chooseRoom(room);
   } catch(error) { status.textContent=error.message; }
   finally { button.disabled=false; }
