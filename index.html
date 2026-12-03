@@ -1,74 +1,40 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#101827">
-  <meta name="description" content="A private space to chat and share files.">
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101827"><meta name="description" content="Password-protected private chat rooms.">
   <title>Private Chat</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <main class="app-shell">
     <aside class="sidebar">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">✦</div>
-        <div><strong>Private Chat</strong><span>Your little corner</span></div>
-      </div>
-      <div class="sidebar-label">WORKSPACE</div>
-      <button class="room-card active" type="button">
-        <span class="room-icon">💬</span>
-        <span class="room-copy"><strong>Our conversation</strong><small>Just between us</small></span>
-        <span class="online-dot" title="Live chat"></span>
-      </button>
-      <div class="sidebar-note">
-        <span class="note-icon">🔒</span>
-        <strong>A private space</strong>
-        <p>Messages and shared files appear here for everyone with access to this chat.</p>
-      </div>
-      <div class="sidebar-footer"><span class="status-dot"></span> Connected to your chat</div>
+      <div class="brand"><div class="brand-mark">✦</div><div><strong>Private Chat</strong><span>Your little corner</span></div></div>
+      <div class="sidebar-label">YOUR ROOMS</div>
+      <div id="room-list" class="room-list"><p class="muted small">Loading rooms…</p></div>
+      <button id="add-room-open" class="add-room-button" type="button">＋ Add a room</button>
+      <div class="sidebar-note"><span class="note-icon">🔒</span><strong>Private by password</strong><p>Each room has its own password. Messages are only returned after the server verifies your room session.</p></div>
+      <div class="sidebar-footer"><span class="status-dot"></span> Secure room service</div>
     </aside>
-
-    <section class="chat-panel" aria-label="Private conversation">
+    <section class="chat-panel">
       <header class="topbar">
-        <div class="room-heading">
-          <div class="avatar">✦</div>
-          <div><h1>Our conversation</h1><p><span class="status-dot"></span> Live and synced</p></div>
-        </div>
-        <div class="topbar-actions">
-          <span class="secure-label"><span>⌑</span> Private space</span>
-          <button id="clear-btn" class="icon-button" type="button" title="Clear chat" aria-label="Clear chat">⌫</button>
-        </div>
+        <div class="room-heading"><div class="avatar">✦</div><div><h1 id="room-title">Choose a room</h1><p id="room-subtitle">Select a conversation to begin</p></div></div>
+        <div class="topbar-actions"><span class="secure-label">⌑ Password protected</span><button id="lock-btn" class="icon-button" type="button" title="Lock room" aria-label="Lock room" hidden>↪</button></div>
       </header>
-
-      <div class="welcome" id="welcome">
-        <div class="welcome-icon">✦</div>
-        <h2>A little space for us.</h2>
-        <p>Send a message or share a file to get the conversation started.</p>
-      </div>
-
-      <div id="chat-window" class="chat-window" aria-live="polite" aria-label="Messages"></div>
-      <div id="upload-status" class="upload-status" role="status" aria-live="polite"></div>
-
-      <form id="composer" class="composer">
-        <input id="file-input" type="file" hidden multiple>
-        <button id="attach-btn" class="attach-button" type="button" aria-label="Attach files" title="Attach files">＋</button>
-        <div class="composer-field">
-          <textarea id="message-input" rows="1" placeholder="Write a message..." autocomplete="off" aria-label="Write a message"></textarea>
-          <div class="composer-hint">Enter to send · Shift + Enter for a new line</div>
+      <section id="locked-view" class="gate-view">
+        <div class="gate-card"><div class="welcome-icon">🔐</div><h2 id="gate-title">A private space awaits.</h2><p id="gate-copy">Choose a room on the left, then enter its password.</p>
+          <form id="login-form" class="gate-form" hidden><label for="room-password">Room password</label><input id="room-password" type="password" autocomplete="current-password" placeholder="Enter room password" required><label for="display-name">Your display name</label><input id="display-name" maxlength="32" value="Hriday" autocomplete="nickname"><button class="send-button" type="submit">Unlock room ↗</button></form>
+          <p id="gate-error" class="gate-error" role="alert"></p>
         </div>
-        <button id="send-btn" class="send-button" type="submit"><span>Send</span><span aria-hidden="true">↗</span></button>
-      </form>
+      </section>
+      <div id="chat-window" class="chat-window" aria-live="polite" aria-label="Messages" hidden></div>
+      <div id="upload-status" class="upload-status" role="status" aria-live="polite"></div>
+      <form id="composer" class="composer" hidden><div class="composer-field"><textarea id="message-input" rows="1" maxlength="4000" placeholder="Write a message…" autocomplete="off" aria-label="Write a message"></textarea><div class="composer-hint">Enter to send · Shift + Enter for a new line</div></div><button id="send-btn" class="send-button" type="submit"><span>Send</span><span>↗</span></button></form>
       <div class="footer-note">Keep it kind. Keep it private.</div>
     </section>
   </main>
-
-  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-storage.js"></script>
+  <dialog id="add-room-dialog" class="modal"><form id="add-room-form" method="dialog"><div class="modal-heading"><h2>Add a private room</h2><button id="close-modal" class="icon-button" type="button" aria-label="Close">×</button></div><p class="muted">Admin access is required. Set a separate password for every room.</p><label for="admin-key">Admin key</label><input id="admin-key" type="password" autocomplete="off" required><label for="new-room-name">Room name</label><input id="new-room-name" maxlength="60" placeholder="e.g. Hriday ↔ Hiya Didi" required><label for="new-room-password">Room password (8+ characters)</label><input id="new-room-password" type="password" minlength="8" autocomplete="new-password" required><button class="send-button" type="submit">Create room ↗</button><p id="create-room-status" class="gate-error" role="status"></p></form></dialog>
   <script src="script.js"></script>
-</body>
-</html>
+</body></html>
