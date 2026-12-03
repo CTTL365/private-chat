@@ -1,34 +1,74 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Our Private Space</title>
-    <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101827">
+  <meta name="description" content="A private space to chat and share files.">
+  <title>Private Chat</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <main class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">✦</div>
+        <div><strong>Private Chat</strong><span>Your little corner</span></div>
+      </div>
+      <div class="sidebar-label">WORKSPACE</div>
+      <button class="room-card active" type="button">
+        <span class="room-icon">💬</span>
+        <span class="room-copy"><strong>Our conversation</strong><small>Just between us</small></span>
+        <span class="online-dot" title="Live chat"></span>
+      </button>
+      <div class="sidebar-note">
+        <span class="note-icon">🔒</span>
+        <strong>A private space</strong>
+        <p>Messages and shared files appear here for everyone with access to this chat.</p>
+      </div>
+      <div class="sidebar-footer"><span class="status-dot"></span> Connected to your chat</div>
+    </aside>
 
-    <div class="chat-container">
-        <header>
-            <h2>Private Chat</h2>
-        </header>
-
-        <div id="chat-window">
-            <!-- Messages will appear here -->
+    <section class="chat-panel" aria-label="Private conversation">
+      <header class="topbar">
+        <div class="room-heading">
+          <div class="avatar">✦</div>
+          <div><h1>Our conversation</h1><p><span class="status-dot"></span> Live and synced</p></div>
         </div>
-
-        <div class="input-area">
-            <input type="text" id="message-input" placeholder="Type a message..." autocomplete="off">
-            <button id="send-btn">Send</button>
+        <div class="topbar-actions">
+          <span class="secure-label"><span>⌑</span> Private space</span>
+          <button id="clear-btn" class="icon-button" type="button" title="Clear chat" aria-label="Clear chat">⌫</button>
         </div>
-    </div>
+      </header>
 
-    <!-- Firebase SDKs (Required for the database to work) -->
-    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
-    
-    <script src="script.js"></script>
-    <button id="clear-btn" style="background-color: #ff4d4d; border-radius: 20px; margin-top: 10px;">Clear Chat</button>
-    <script src="script.js"></script>
+      <div class="welcome" id="welcome">
+        <div class="welcome-icon">✦</div>
+        <h2>A little space for us.</h2>
+        <p>Send a message or share a file to get the conversation started.</p>
+      </div>
+
+      <div id="chat-window" class="chat-window" aria-live="polite" aria-label="Messages"></div>
+      <div id="upload-status" class="upload-status" role="status" aria-live="polite"></div>
+
+      <form id="composer" class="composer">
+        <input id="file-input" type="file" hidden multiple>
+        <button id="attach-btn" class="attach-button" type="button" aria-label="Attach files" title="Attach files">＋</button>
+        <div class="composer-field">
+          <textarea id="message-input" rows="1" placeholder="Write a message..." autocomplete="off" aria-label="Write a message"></textarea>
+          <div class="composer-hint">Enter to send · Shift + Enter for a new line</div>
+        </div>
+        <button id="send-btn" class="send-button" type="submit"><span>Send</span><span aria-hidden="true">↗</span></button>
+      </form>
+      <div class="footer-note">Keep it kind. Keep it private.</div>
+    </section>
+  </main>
+
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-storage.js"></script>
+  <script src="script.js"></script>
 </body>
 </html>
