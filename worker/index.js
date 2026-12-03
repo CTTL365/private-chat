@@ -77,6 +77,18 @@ async function handle(request, env) {
     const result = await env.DB.prepare("INSERT INTO messages (room_id, sender, content, created_at) VALUES (?, ?, ?, ?)").bind(roomId, sender, content, Date.now()).run();
     return json({ id: result.meta.last_row_id, ok: true }, 201);
   }
+  if (url.pathname === "/api/setup" && request.method === "POST") {
+    const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM rooms").first();
+    if (count && count.total > 0) return json({ error: "Initial setup is already complete. Use the admin key to add rooms." }, 409);
+    const body = await request.json().catch(() => ({}));
+    const name = String(body.name || "").trim().slice(0, 60);
+    const password = String(body.password || "");
+    if (!name || password.length < 8 || password.length > 256) return json({ error: "Room name is required; use a password of at least 8 characters." }, 400);
+    const id = randomHex(12), salt = randomHex(16), hash = await passwordHash(password, salt);
+    const inserted = await env.DB.prepare("INSERT OR IGNORE INTO rooms (id, name, salt, password_hash, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, name, salt, hash, Date.now()).run();
+    if (!inserted.meta.changes) return json({ error: "Initial setup was already completed." }, 409);
+    return json({ room: { id, name } }, 201);
+  }
   if (url.pathname === "/api/admin/rooms" && request.method === "POST") {
     if (!env.ADMIN_KEY || !equal(request.headers.get("X-Admin-Key") || "", env.ADMIN_KEY)) return json({ error: "Admin key required." }, 403);
     const body = await request.json().catch(() => ({}));
