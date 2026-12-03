@@ -1,5 +1,5 @@
 // Set this to your deployed Cloudflare Worker URL after deployment.
-const API_BASE = "https://private-chat-api.YOUR-SUBDOMAIN.workers.dev";
+const API_BASE = "https://private-chat-api.ccuchess.workers.dev";
 const $ = id => document.getElementById(id);
 const roomList = $("room-list"), roomTitle = $("room-title"), roomSubtitle = $("room-subtitle");
 const lockedView = $("locked-view"), gateTitle = $("gate-title"), gateCopy = $("gate-copy"), gateError = $("gate-error");
