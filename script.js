@@ -85,7 +85,13 @@ function lockRoom(reason="Room locked.") {
   roomSubtitle.textContent="Locked"; showLocked("This room is locked.",reason,true);
 }
 $("lock-btn").addEventListener("click",()=>lockRoom());
-$("add-room-open").addEventListener("click",()=>{ $("create-room-status").textContent=""; addDialog.showModal(); });
+$("add-room-open").addEventListener("click",()=>{
+  $("create-room-status").textContent="";
+  const firstRoom=rooms.length===0;
+  $("admin-key").hidden=firstRoom; $("admin-key").required=!firstRoom; $("admin-key").previousElementSibling.hidden=firstRoom;
+  addDialog.querySelector(".modal-heading h2").textContent=firstRoom?"Create your first room":"Add a private room";
+  addDialog.showModal();
+});
 $("close-modal").addEventListener("click",()=>addDialog.close());
 $("add-room-form").addEventListener("submit",async event=>{
   event.preventDefault(); const status=$("create-room-status"), button=event.currentTarget.querySelector("button[type=submit]"); button.disabled=true; status.textContent="Creating room…";
