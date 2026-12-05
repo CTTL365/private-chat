@@ -28,7 +28,7 @@ async function session(request, env) {
 async function handle(request, env) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   const url = new URL(request.url);
-  if (url.pathname === "/api/health") return json({ ok: true, service: "private-chat" });
+  if (url.pathname === "/api/health") return json({ ok: true, service: "private-chat", features: { attachments: true } });
   if (url.pathname === "/api/rooms" && request.method === "GET") {
     const { results } = await env.DB.prepare("SELECT id, name FROM rooms ORDER BY created_at ASC").all();
     return json({ rooms: results || [] });

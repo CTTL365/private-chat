@@ -62,7 +62,10 @@ loginForm.addEventListener("submit", async event => {
 });
 function renderMessage(message) {
   const article = node("article","message" + (message.sender === displayName ? " my-message" : ""));
-  const meta = node("div","message-meta"); meta.append(node("span","sender-name",message.sender),node("time","message-time",new Date(message.createdAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})));
+  const sentAt = new Date(message.createdAt);
+  const time = node("time","message-time",sentAt.toLocaleString([], {year:"numeric",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}));
+  time.dateTime = sentAt.toISOString();
+  const meta = node("div","message-meta"); meta.append(node("span","sender-name",message.sender),time);
   article.append(meta);
   let content = message.content;
   let attachment = null;
