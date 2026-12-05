@@ -51,12 +51,13 @@ button { cursor: pointer; }
 .message-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 18px; margin-bottom: 6px; color: #b2a8ff; font-size: 10px; font-weight: 700; }
 .message-time { color: #8090aa; font-size: 9px; font-weight: 400; white-space: nowrap; }
 .message-text { margin: 0; color: #edf2ff; font-size: 13px; line-height: 1.55; white-space: pre-wrap; }
-.file-card { display: flex; align-items: center; gap: 11px; min-width: 210px; margin-top: 7px; padding: 10px; border: 1px solid rgba(176,188,220,.15); border-radius: 11px; background: rgba(4,9,19,.18); }
+.file-card { display: flex; align-items: center; gap: 11px; min-width: 0; max-width: 100%; margin-top: 7px; padding: 10px; border: 1px solid rgba(176,188,220,.15); border-radius: 11px; background: rgba(4,9,19,.18); }
 .file-icon { width: 34px; height: 34px; display: grid; flex: 0 0 34px; place-items: center; border-radius: 9px; background: rgba(160,146,255,.15); font-size: 15px; }
 .file-details { flex: 1; min-width: 0; }
 .file-details strong { display: block; color: #edf1ff; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-details small { color: #9ca9bf; font-size: 9px; }
 .file-download { color: #c2baff; text-decoration: none; font-size: 11px; }
+.file-download[aria-disabled="true"] { opacity: .55; pointer-events: none; }
 .file-download:hover { text-decoration: underline; }
 .message-image { display: block; max-width: 260px; max-height: 220px; margin-top: 7px; border-radius: 10px; object-fit: cover; }
 .upload-status { min-height: 0; padding: 0 30px; color: #b9afff; font-size: 11px; }

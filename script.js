@@ -8,19 +8,31 @@ const chatWindow = $("chat-window"), composer = $("composer"), messageInput = $(
 const uploadStatus = $("upload-status"), addDialog = $("add-room-dialog");
 let rooms = [], selectedRoom = null, sessionToken = null, displayName = "Hriday", lastMessageId = 0, pollHandle = null;
 let pendingAttachment = null;
-let attachmentReadGeneration = 0;
+const attachmentUrls = new Set();
 const ATTACHMENT_PREFIX = "[[velochat-file:";
+const MAX_FILE_SIZE = 25 * 1024 * 1024;
 
-async function api(path, options = {}) {
+async function api(path, options = {}, token = sessionToken) {
   const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
-  if (sessionToken) headers.Authorization = "Bearer " + sessionToken;
+  if (token) headers.Authorization = "Bearer " + token;
   const response = await fetch(API_BASE + path, { ...options, headers });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || "Request failed.");
   return data;
 }
+async function uploadAttachment(file, token) {
+  const response = await fetch(API_BASE + "/api/files?name=" + encodeURIComponent(file.name), {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": file.type || "application/octet-stream" },
+    body: file
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "File upload failed.");
+  return data;
+}
 function node(tag, cls, text) { const el = document.createElement(tag); if (cls) el.className = cls; if (text !== undefined) el.textContent = text; return el; }
 function stopPolling() { if (pollHandle) clearInterval(pollHandle); pollHandle = null; }
+function clearAttachmentUrls() { attachmentUrls.forEach(url => URL.revokeObjectURL(url)); attachmentUrls.clear(); }
 function showLocked(title, copy, needsPassword) {
   lockedView.hidden = false; chatWindow.hidden = true; composer.hidden = true;
   gateTitle.textContent = title; gateCopy.textContent = copy; loginForm.hidden = !needsPassword;
@@ -42,7 +54,7 @@ async function loadRooms() {
 }
 function chooseRoom(room) {
   stopPolling(); selectedRoom = room; sessionToken = null; lastMessageId = 0;
-  attachmentReadGeneration++; pendingAttachment = null; $("file-input").value = ""; addFileButtonState();
+  clearAttachmentUrls(); pendingAttachment = null; $("file-input").value = ""; addFileButtonState();
   renderRooms();
   roomTitle.textContent = room.name; roomSubtitle.textContent = "Enter this room’s password to continue";
   showLocked("This room is locked.", "Only someone with this room’s password can open the conversation.", true);
@@ -80,18 +92,44 @@ function renderMessage(message) {
     }
   }
   if (content) article.append(node("p","message-text",content));
-  if (attachment && attachment.name && attachment.dataUrl) {
-    if (/^data:image\/(png|jpeg|gif|webp);base64,/i.test(attachment.dataUrl)) {
-      const image = node("img","message-image"); image.src = attachment.dataUrl; image.alt = attachment.name; article.append(image);
-    }
+  if (attachment && attachment.name && (attachment.dataUrl || attachment.key)) {
+    const image = /^image\/(png|jpeg|gif|webp)$/i.test(attachment.type || "") ? node("img","message-image") : null;
+    if (image) { image.alt = attachment.name; article.append(image); }
     const card = node("div","file-card");
     card.append(node("span","file-icon","📎"));
     const details = node("div","file-details");
     details.append(node("strong","",attachment.name),node("small","",formatBytes(attachment.size || 0)));
-    const download = node("a","file-download","Download"); download.href = attachment.dataUrl; download.download = attachment.name;
+    const download = node("a","file-download","Download"); download.download = attachment.name;
+    if (attachment.dataUrl) {
+      download.href = attachment.dataUrl;
+      if (image && /^data:image\/(png|jpeg|gif|webp);base64,/i.test(attachment.dataUrl)) image.src = attachment.dataUrl;
+    } else {
+      download.setAttribute("aria-disabled","true");
+      loadAttachment(attachment.key, sessionToken, image, download);
+    }
     card.append(details,download); article.append(card);
   }
   chatWindow.append(article); chatWindow.scrollTop = chatWindow.scrollHeight;
+}
+async function loadAttachment(key, token, image, download) {
+  try {
+    const response = await fetch(API_BASE + "/api/files?key=" + encodeURIComponent(key), { headers: { Authorization: "Bearer " + token } });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || "Could not load this file.");
+    }
+    const url = URL.createObjectURL(await response.blob());
+    if (token !== sessionToken) { URL.revokeObjectURL(url); return; }
+    attachmentUrls.add(url);
+    download.href = url;
+    download.removeAttribute("aria-disabled");
+    if (image) image.src = url;
+  } catch (error) {
+    if (token === sessionToken) {
+      download.textContent = "Unavailable";
+      uploadStatus.textContent = error.message;
+    }
+  }
 }
 function formatBytes(bytes) {
   if (!bytes) return "0 B";
@@ -109,10 +147,18 @@ async function fetchMessages() {
   }
 }
 composer.addEventListener("submit", async event => {
-  event.preventDefault(); const content = messageInput.value.trim(); if ((!content && !pendingAttachment) || !sessionToken) return;
+  event.preventDefault(); const content = messageInput.value.trim(), file = pendingAttachment;
+  if ((!content && !file) || !sessionToken || !selectedRoom) return;
+  const token = sessionToken, roomId = selectedRoom.id;
   const send = $("send-btn"); send.disabled = true;
   try {
-    await api("/api/messages",{method:"POST",body:JSON.stringify({content,sender:displayName,attachment:pendingAttachment})});
+    let attachment = null;
+    if (file) {
+      uploadStatus.textContent = "Uploading " + file.name + "…";
+      attachment = await uploadAttachment(file, token);
+    }
+    if (sessionToken !== token || !selectedRoom || selectedRoom.id !== roomId) return;
+    await api("/api/messages",{method:"POST",body:JSON.stringify({content,sender:displayName,attachment})},token);
     messageInput.value = ""; pendingAttachment = null; addFileButtonState(); resizeInput(); await fetchMessages();
   }
   catch(error) { uploadStatus.textContent = error.message; }
@@ -128,32 +174,22 @@ $("attach-btn").addEventListener("click", () => $("file-input").click());
 $("file-input").addEventListener("change", event => {
   const file = event.target.files && event.target.files[0];
   if (!file) return;
-  const readGeneration = ++attachmentReadGeneration;
   pendingAttachment = null;
   addFileButtonState();
-  if (file.size > 750 * 1024) {
-    uploadStatus.textContent = "Choose a file smaller than 750 KB.";
+  if (file.size > MAX_FILE_SIZE) {
+    uploadStatus.textContent = "Choose a file smaller than 25 MB.";
     event.target.value = "";
     return;
   }
-  const reader = new FileReader();
-  reader.onload = () => {
-    if (readGeneration !== attachmentReadGeneration) return;
-    pendingAttachment = { name: file.name.slice(0, 120), type: file.type || "application/octet-stream", size: file.size, dataUrl: String(reader.result) };
-    addFileButtonState();
-  };
-  reader.onerror = () => {
-    if (readGeneration !== attachmentReadGeneration) return;
-    uploadStatus.textContent = "Could not read that file.";
-  };
-  reader.readAsDataURL(file);
+  pendingAttachment = file;
+  addFileButtonState();
   event.target.value = "";
 });
 function resizeInput() { messageInput.style.height="auto"; messageInput.style.height=Math.min(messageInput.scrollHeight,105)+"px"; }
 messageInput.addEventListener("input",resizeInput);
 messageInput.addEventListener("keydown",event=>{ if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();composer.requestSubmit();} });
 function lockRoom(reason="Room locked.") {
-  stopPolling(); sessionToken=null; lastMessageId=0; attachmentReadGeneration++; pendingAttachment=null; $("file-input").value=""; addFileButtonState(); chatWindow.replaceChildren();
+  stopPolling(); sessionToken=null; lastMessageId=0; clearAttachmentUrls(); pendingAttachment=null; $("file-input").value=""; addFileButtonState(); chatWindow.replaceChildren();
   roomSubtitle.textContent="Locked"; showLocked("This room is locked.",reason,true);
 }
 $("lock-btn").addEventListener("click",()=>lockRoom());
