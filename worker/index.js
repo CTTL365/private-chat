@@ -73,8 +73,26 @@ async function handle(request, env) {
     const body = await request.json().catch(() => ({}));
     const content = String(body.content || "").trim();
     const sender = String(body.sender || "Guest").trim().slice(0, 32) || "Guest";
-    if (!content || content.length > 4000) return json({ error: "Messages must be between 1 and 4000 characters." }, 400);
-    const result = await env.DB.prepare("INSERT INTO messages (room_id, sender, content, created_at) VALUES (?, ?, ?, ?)").bind(roomId, sender, content, Date.now()).run();
+    if (content.length > 4000) return json({ error: "Messages must be at most 4000 characters." }, 400);
+    let attachment = body.attachment;
+    let storedContent = content;
+    if (attachment) {
+      if (typeof attachment !== "object") return json({ error: "Invalid attachment." }, 400);
+      const name = String(attachment.name || "").trim().slice(0, 120);
+      const type = String(attachment.type || "application/octet-stream").slice(0, 120);
+      const size = Number(attachment.size);
+      const dataUrl = String(attachment.dataUrl || "");
+      const match = /^data:([^;,]+);base64,([A-Za-z0-9+/]*={0,2})$/.exec(dataUrl);
+      if (!name || !Number.isInteger(size) || size < 0 || size > 750 * 1024 || !match || dataUrl.length > 1024 * 1024 || match[1] !== type) {
+        return json({ error: "Choose a valid file smaller than 750 KB." }, 400);
+      }
+      let actualSize;
+      try { actualSize = atob(match[2]).length; } catch (_) { return json({ error: "Invalid attachment data." }, 400); }
+      if (actualSize !== size) return json({ error: "Invalid attachment size." }, 400);
+      storedContent = "[[velochat-file:" + JSON.stringify({ name: encodeURIComponent(name), type, size, dataUrl }) + "]]" + content;
+    }
+    if (!storedContent) return json({ error: "Write a message or attach a file." }, 400);
+    const result = await env.DB.prepare("INSERT INTO messages (room_id, sender, content, created_at) VALUES (?, ?, ?, ?)").bind(roomId, sender, storedContent, Date.now()).run();
     return json({ id: result.meta.last_row_id, ok: true }, 201);
   }
   if (url.pathname === "/api/setup" && request.method === "POST") {

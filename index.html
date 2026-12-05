@@ -31,7 +31,7 @@
       </section>
       <div id="chat-window" class="chat-window" aria-live="polite" aria-label="Messages" hidden></div>
       <div id="upload-status" class="upload-status" role="status" aria-live="polite"></div>
-      <form id="composer" class="composer" hidden><div class="composer-field"><textarea id="message-input" rows="1" maxlength="4000" placeholder="Write a message…" autocomplete="off" aria-label="Write a message"></textarea><div class="composer-hint">Enter to send · Shift + Enter for a new line</div></div><button id="send-btn" class="send-button" type="submit"><span>Send</span><span>↗</span></button></form>
+      <form id="composer" class="composer" hidden><input id="file-input" type="file" hidden><button id="attach-btn" class="attach-button" type="button" title="Attach a file" aria-label="Attach a file">＋</button><div class="composer-field"><textarea id="message-input" rows="1" maxlength="4000" placeholder="Write a message…" autocomplete="off" aria-label="Write a message"></textarea><div class="composer-hint">Enter to send · Shift + Enter for a new line</div></div><button id="send-btn" class="send-button" type="submit"><span>Send</span><span>↗</span></button></form>
       <div class="footer-note">Keep it kind. Keep it private.</div>
     </section>
   </main>
