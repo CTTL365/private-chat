@@ -2,29 +2,27 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#101827"><meta name="description" content="VeloChat — private, password-protected chat rooms.">
+  <meta name="theme-color" content="#1b1d1c"><meta name="description" content="Private rooms for conversations that matter.">
   <title>VeloChat</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <main class="app-shell">
     <aside class="sidebar">
-      <div class="brand"><div class="brand-mark">✦</div><div><strong>VeloChat</strong><span>Your private corner</span></div><a class="mega-link" href="https://mega.nz" target="_blank" rel="noopener noreferrer" title="Open MEGA" aria-label="Open MEGA"><svg class="mega-icon" viewBox="0 0 64 64" role="img" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#d90000"/><path d="M16 43V21h7l9 11 9-11h7v22h-8V32l-8 9-8-9v11z" fill="#fff"/></svg></a></div>
-      <div class="sidebar-label">YOUR ROOMS</div>
+      <div class="brand"><div class="brand-mark" aria-hidden="true">v</div><div><strong>VeloChat</strong><span>Private conversations</span></div><a class="mega-link" href="https://mega.nz" target="_blank" rel="noopener noreferrer" title="Open MEGA" aria-label="Open MEGA"><svg class="mega-icon" viewBox="0 0 64 64" role="img" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#d90000"/><path d="M16 43V21h7l9 11 9-11h7v22h-8V32l-8 9-8-9v11z" fill="#fff"/></svg></a></div>
+      <div class="sidebar-label">Rooms</div>
       <div id="room-list" class="room-list"><p class="muted small">Loading rooms…</p></div>
       <button id="add-room-open" class="add-room-button" type="button">＋ Add a room</button>
-      <div class="sidebar-note"><span class="note-icon">🔒</span><strong>Private by password</strong><p>Each room has its own password. Messages are only returned after the server verifies your room session.</p></div>
-      <div class="sidebar-footer"><span class="status-dot"></span> Secure room service</div>
+      <div class="sidebar-note"><strong>Room privacy</strong><p>Messages appear only after the room password is verified.</p></div>
+      <div class="sidebar-footer"><span class="status-dot"></span> Connection protected</div>
     </aside>
     <section class="chat-panel">
       <header class="topbar">
         <div class="room-heading"><div class="avatar">✦</div><div><h1 id="room-title">Choose a room</h1><p id="room-subtitle">Select a conversation to begin</p></div></div>
-        <div class="topbar-actions"><span class="secure-label">⌑ Password protected</span><button id="lock-btn" class="icon-button" type="button" title="Lock room" aria-label="Lock room" hidden>↪</button></div>
+        <div class="topbar-actions"><span class="secure-label">Password-protected room</span><button id="lock-btn" class="icon-button" type="button" title="Lock room" aria-label="Lock room" hidden>↪</button></div>
       </header>
       <section id="locked-view" class="gate-view">
-        <div class="gate-card"><div class="welcome-icon">🔐</div><h2 id="gate-title">A private space awaits.</h2><p id="gate-copy">Choose a room on the left, then enter its password.</p>
+        <div class="gate-card"><div class="welcome-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"></rect><path d="M8 10V7a4 4 0 1 1 8 0v3M12 14v3"></path></svg></div><h2 id="gate-title">A room of your own.</h2><p id="gate-copy">Choose a room, then enter its password to join.</p>
           <form id="login-form" class="gate-form" hidden><label for="room-password">Room password</label><input id="room-password" type="password" autocomplete="current-password" placeholder="Enter room password" required><label for="display-name">Your display name</label><input id="display-name" maxlength="32" value="Hriday" autocomplete="nickname"><button class="send-button" type="submit">Unlock room ↗</button></form>
           <p id="gate-error" class="gate-error" role="alert"></p>
         </div>
