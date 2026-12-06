@@ -25,15 +25,20 @@ function loginPage(message = "") {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101827">
+  <meta name="theme-color" content="#171918">
   <title>Unlock VeloChat</title>
   <style>
-    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at 70% 0%,#1a2544 0,#0b1120 55%);color:#edf3ff;font:16px system-ui,sans-serif}
-    main{width:min(390px,100%);padding:32px;border:1px solid #ffffff20;border-radius:20px;background:#111a2bf2;box-shadow:0 28px 90px #0006}
-    h1{margin:0;font-size:24px}p{color:#8998b1;line-height:1.55}.error{min-height:1.4em;color:#ff9caa;font-size:13px}
-    label{display:block;margin:20px 0 8px;color:#aab7cc;font-size:13px;font-weight:600}
-    input{width:100%;padding:13px;border:1px solid #ffffff22;border-radius:10px;outline:none;background:#0b1120;color:#edf3ff;font:inherit}
-    input:focus{border-color:#8b7cff}button{width:100%;margin-top:16px;padding:13px;border:0;border-radius:10px;background:linear-gradient(135deg,#8c7dff,#695bdc);color:#fff;font:700 14px system-ui,sans-serif;cursor:pointer}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#171918;color:#e7e8e3;font:14px "Segoe UI","Helvetica Neue",sans-serif}
+    main{width:min(390px,100%);padding:32px;border:1px solid #353a37;border-radius:12px;background:#1d201f}
+    h1{margin:0;font-size:24px;font-weight:600}
+    p{color:#9a9e97;line-height:1.55}
+    .error{min-height:1.4em;color:#e3a09a;font-size:13px}
+    label{display:block;margin:20px 0 8px;color:#9a9e97;font-size:13px;font-weight:500}
+    input{width:100%;padding:12px;border:1px solid #353a37;border-radius:7px;outline:none;background:#171918;color:#e7e8e3;font:inherit}
+    input:focus{border-color:#8d9b82;box-shadow:0 0 0 2px #8d9b822e}
+    button{width:100%;margin-top:16px;padding:12px;border:1px solid #839078;border-radius:7px;background:#84937a;color:#171918;font:600 14px "Segoe UI","Helvetica Neue",sans-serif;cursor:pointer}
+    button:hover{background:#9ba98f}
   </style>
 </head>
 <body>
