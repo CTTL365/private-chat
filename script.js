@@ -6,7 +6,7 @@ const lockedView = $("locked-view"), gateTitle = $("gate-title"), gateCopy = $("
 const loginForm = $("login-form"), passwordInput = $("room-password"), nameInput = $("display-name");
 const chatWindow = $("chat-window"), composer = $("composer"), messageInput = $("message-input");
 const uploadStatus = $("upload-status"), addDialog = $("add-room-dialog");
-let rooms = [], selectedRoom = null, sessionToken = null, displayName = "Hriday", lastMessageId = 0, pollHandle = null;
+let rooms = [], selectedRoom = null, sessionToken = null, displayName = "Agent Blackcat", lastMessageId = 0, pollHandle = null;
 let pendingAttachment = null;
 const attachmentUrls = new Set();
 const ATTACHMENT_PREFIX = "[[velochat-file:";
@@ -31,6 +31,9 @@ async function uploadAttachment(file, token) {
   return data;
 }
 function node(tag, cls, text) { const el = document.createElement(tag); if (cls) el.className = cls; if (text !== undefined) el.textContent = text; return el; }
+function displayLabel(value) {
+  return value.replace(/\bHriday\b/gi, "Agent Blackcat").replace(/\bHiya\b/gi, "Agent Eagle");
+}
 function renderTextWithLinks(text) {
   const paragraph = node("p","message-text");
   const urlPattern = /https?:\/\/[^\s<]+/gi;
@@ -65,7 +68,7 @@ function renderRooms() {
   rooms.forEach(room => {
     const button = node("button","room-card" + (selectedRoom && selectedRoom.id === room.id ? " active" : ""));
     button.type = "button"; button.append(node("span","room-icon","💬"));
-    const copy = node("span","room-copy"); copy.append(node("strong","",room.name),node("small","","Password required"));
+    const copy = node("span","room-copy"); copy.append(node("strong","",displayLabel(room.name)),node("small","","Password required"));
     button.append(copy); button.addEventListener("click",()=>chooseRoom(room)); roomList.append(button);
   });
 }
@@ -77,7 +80,7 @@ function chooseRoom(room) {
   stopPolling(); selectedRoom = room; sessionToken = null; lastMessageId = 0;
   clearAttachmentUrls(); pendingAttachment = null; $("file-input").value = ""; addFileButtonState();
   renderRooms();
-  roomTitle.textContent = room.name; roomSubtitle.textContent = "Enter this room’s password to continue";
+  roomTitle.textContent = displayLabel(room.name); roomSubtitle.textContent = "Enter this room’s password to continue";
   showLocked("This room is locked.", "Only someone with this room’s password can open the conversation.", true);
   passwordInput.focus();
 }
@@ -88,18 +91,19 @@ loginForm.addEventListener("submit", async event => {
     const data = await api("/api/login",{method:"POST",body:JSON.stringify({roomId:selectedRoom.id,password:passwordInput.value,name:nameInput.value.trim() || "Guest"})});
     sessionToken = data.token; displayName = data.name; passwordInput.value = "";
     lockedView.hidden = true; chatWindow.hidden = false; composer.hidden = false;
-    roomSubtitle.textContent = "Unlocked · " + displayName;
+    roomSubtitle.textContent = "Unlocked · " + displayLabel(displayName);
     chatWindow.replaceChildren(); await fetchMessages(); pollHandle = setInterval(fetchMessages,2500); messageInput.focus();
   } catch (error) { gateError.textContent = error.message; }
   finally { button.disabled = false; }
 });
 function renderMessage(message) {
-  const article = node("article","message" + (message.sender === displayName ? " my-message" : ""));
+  const sender = displayLabel(message.sender);
+  const article = node("article","message" + (sender === displayLabel(displayName) ? " my-message" : ""));
   const sentAt = new Date(Number.isFinite(Number(message.createdAt)) ? Number(message.createdAt) : message.createdAt);
   const validSentAt = Number.isNaN(sentAt.getTime()) ? new Date() : sentAt;
   const time = node("time","message-time",validSentAt.toLocaleString([], {year:"numeric",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}));
   time.dateTime = validSentAt.toISOString();
-  const meta = node("div","message-meta"); meta.append(node("span","sender-name",message.sender),time);
+  const meta = node("div","message-meta"); meta.append(node("span","sender-name",sender),time);
   article.append(meta);
   let content = message.content;
   let attachment = null;
