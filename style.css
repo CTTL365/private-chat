@@ -11,6 +11,9 @@ button { cursor: pointer; }
 .app-shell { width: min(1180px, calc(100% - 40px)); height: min(820px, calc(100vh - 48px)); min-height: 540px; margin: 24px auto; display: grid; grid-template-columns: 270px minmax(0, 1fr); overflow: hidden; border: 1px solid var(--line); border-radius: 24px; background: rgba(14,22,37,.94); box-shadow: 0 28px 90px rgba(0,0,0,.38); }
 .sidebar { padding: 28px 18px 20px; display: flex; flex-direction: column; background: rgba(16,25,42,.9); border-right: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 12px; padding: 0 8px 38px; }
+.mega-link { width: 34px; height: 34px; flex: 0 0 34px; margin-left: auto; border-radius: 50%; transition: transform .18s ease, filter .18s ease; }
+.mega-link:hover, .mega-link:focus-visible { transform: translateY(-2px) scale(1.05); filter: drop-shadow(0 6px 10px rgba(217,0,0,.28)); outline: none; }
+.mega-icon { display: block; width: 100%; height: 100%; }
 .brand-mark, .welcome-icon { display: grid; place-items: center; color: white; background: linear-gradient(135deg, #9b8dff, #6354d9); box-shadow: 0 8px 24px rgba(112,94,230,.28); }
 .brand-mark { width: 42px; height: 42px; border-radius: 14px; font-size: 22px; }
 .brand strong, .brand span, .room-copy strong, .room-copy small { display: block; }
