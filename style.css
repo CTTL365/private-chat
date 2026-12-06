@@ -117,8 +117,8 @@ button { color: inherit; cursor: pointer; }
 .room-copy strong { overflow: hidden; font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .room-copy small { margin-top: 2px; color: var(--muted); font-size: 11px; }
 
+.sidebar-actions { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 .add-room-button {
-  margin-top: 8px;
   padding: 8px;
   border: 1px solid transparent;
   border-radius: 8px;
@@ -175,6 +175,16 @@ button { color: inherit; cursor: pointer; }
   font-size: 17px;
 }
 .icon-button:hover { border-color: #596052; color: var(--text); }
+.clear-history-button {
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.clear-history-button:hover { border-color: #596052; color: var(--text); }
 
 .gate-view { display: grid; flex: 1 1 0; min-height: 0; place-items: center; padding: 24px; }
 .gate-card { width: min(380px, 100%); text-align: center; }
@@ -193,7 +203,7 @@ button { color: inherit; cursor: pointer; }
 .gate-card > p { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
 .gate-form { display: flex; flex-direction: column; gap: 8px; margin-top: 22px; text-align: left; }
 .gate-form label, .modal label { margin-top: 5px; color: var(--muted); font-size: 12px; font-weight: 500; }
-.gate-form input, .modal input {
+.gate-form input, .modal input, .modal select {
   width: 100%;
   padding: 10px 12px;
   border: 1px solid var(--line);
@@ -202,7 +212,7 @@ button { color: inherit; cursor: pointer; }
   background: #171918;
   color: var(--text);
 }
-.gate-form input:focus, .modal input:focus { border-color: #8d9b82; box-shadow: 0 0 0 2px #8d9b822e; }
+.gate-form input:focus, .modal input:focus, .modal select:focus { border-color: #8d9b82; box-shadow: 0 0 0 2px #8d9b822e; }
 
 .chat-window {
   display: flex;
@@ -234,6 +244,14 @@ button { color: inherit; cursor: pointer; }
 .message-meta { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 3px 14px; margin-bottom: 5px; color: var(--accent); font-size: 12px; font-weight: 500; }
 .message-time { color: var(--muted); font-size: 11px; font-weight: 400; white-space: nowrap; }
 .message-text { margin: 0; color: var(--text); font-size: 14px; line-height: 1.5; white-space: pre-wrap; }
+.message-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 7px; }
+.message-action { padding: 2px 0; border: 0; background: transparent; color: var(--muted); font-size: 11px; }
+.message-action:hover { color: var(--accent-hover); text-decoration: underline; }
+.message-editor { display: flex; flex-direction: column; gap: 7px; margin: 6px 0; }
+.message-edit-input { width: 100%; min-height: 72px; padding: 8px; resize: vertical; border: 1px solid var(--line); border-radius: 6px; outline: none; background: #171918; color: var(--text); font: inherit; }
+.message-edit-input:focus { border-color: #8d9b82; }
+.message-edit-controls { display: flex; justify-content: flex-end; gap: 12px; }
+.message-actions[hidden] { display: none; }
 .message-link { color: #c4cfb9; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .file-card { display: flex; min-width: 0; max-width: 100%; align-items: center; gap: 10px; margin-top: 8px; padding: 9px; border: 1px solid #414640; border-radius: 7px; background: #1d201f; }
 .file-icon { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; border-radius: 6px; background: #343a34; color: var(--accent); font-size: 14px; }
@@ -294,6 +312,7 @@ button { color: inherit; cursor: pointer; }
 .muted { color: var(--muted); }
 .small { font-size: 12px; }
 .gate-error { min-height: 18px; color: var(--danger); font-size: 12px; }
+.gate-error.success { color: var(--accent); }
 .chat-window[hidden], .composer[hidden], .gate-view[hidden] { display: none; }
 .composer { margin-top: auto; }
 
@@ -312,6 +331,7 @@ button { color: inherit; cursor: pointer; }
 .modal .muted { font-size: 13px; line-height: 1.5; }
 .modal .send-button { justify-content: center; margin-top: 8px; }
 .topbar-actions .icon-button[hidden] { display: none; }
+.topbar-actions .clear-history-button[hidden] { display: none; }
 
 @media (max-width: 720px) {
   .app-shell { width: 100%; height: 100vh; height: 100dvh; min-height: 440px; margin: 0; grid-template-columns: 1fr; border: 0; border-radius: 0; }

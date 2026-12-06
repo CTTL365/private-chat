@@ -3,10 +3,11 @@ const API_BASE = "https://private-chat-api.ccuchess.workers.dev";
 const $ = id => document.getElementById(id);
 const roomList = $("room-list"), roomTitle = $("room-title"), roomSubtitle = $("room-subtitle");
 const lockedView = $("locked-view"), gateTitle = $("gate-title"), gateCopy = $("gate-copy"), gateError = $("gate-error");
-const loginForm = $("login-form"), passwordInput = $("room-password"), nameInput = $("display-name");
+const loginForm = $("login-form"), passwordInput = $("room-password"), nameInput = $("display-name"), accountPasswordInput = $("account-password");
 const chatWindow = $("chat-window"), composer = $("composer"), messageInput = $("message-input");
-const uploadStatus = $("upload-status"), addDialog = $("add-room-dialog");
-let rooms = [], selectedRoom = null, sessionToken = null, displayName = "Agent Blackcat", lastMessageId = 0, pollHandle = null;
+const uploadStatus = $("upload-status"), addDialog = $("add-room-dialog"), addMemberDialog = $("add-member-dialog");
+const clearHistoryButton = $("clear-history-btn");
+let rooms = [], selectedRoom = null, sessionToken = null, memberId = null, displayName = "Agent Black Cat", lastMessageId = 0, lastChangeId = 0, lastClearThrough = 0, pollHandle = null, messageGeneration = 0;
 let pendingAttachment = null;
 const attachmentUrls = new Set();
 const ATTACHMENT_PREFIX = "[[velochat-file:";
@@ -32,7 +33,7 @@ async function uploadAttachment(file, token) {
 }
 function node(tag, cls, text) { const el = document.createElement(tag); if (cls) el.className = cls; if (text !== undefined) el.textContent = text; return el; }
 function displayLabel(value) {
-  return value.replace(/\bHriday\b/gi, "Agent Blackcat").replace(/\bHiya\b/gi, "Agent Eagle");
+  return value.replace(/\bHriday\b/gi, "Agent Black Cat").replace(/\bAgent Blackcat\b/gi, "Agent Black Cat").replace(/\bHiya\b/gi, "Agent Eagle");
 }
 function renderTextWithLinks(text) {
   const paragraph = node("p","message-text");
@@ -59,8 +60,9 @@ function stopPolling() { if (pollHandle) clearInterval(pollHandle); pollHandle =
 function clearAttachmentUrls() { attachmentUrls.forEach(url => URL.revokeObjectURL(url)); attachmentUrls.clear(); }
 function showLocked(title, copy, needsPassword) {
   lockedView.hidden = false; chatWindow.hidden = true; composer.hidden = true;
+  clearHistoryButton.hidden = true;
   gateTitle.textContent = title; gateCopy.textContent = copy; loginForm.hidden = !needsPassword;
-  gateError.textContent = ""; passwordInput.value = "";
+  gateError.textContent = ""; passwordInput.value = ""; accountPasswordInput.value = "";
 }
 function renderRooms() {
   roomList.replaceChildren();
@@ -68,7 +70,7 @@ function renderRooms() {
   rooms.forEach(room => {
     const button = node("button","room-card" + (selectedRoom && selectedRoom.id === room.id ? " active" : ""));
     button.type = "button"; button.append(node("span","room-icon","💬"));
-    const copy = node("span","room-copy"); copy.append(node("strong","",displayLabel(room.name)),node("small","","Password required"));
+    const copy = node("span","room-copy"); copy.append(node("strong","",displayLabel(room.name)),node("small","","Room and account passwords required"));
     button.append(copy); button.addEventListener("click",()=>chooseRoom(room)); roomList.append(button);
   });
 }
@@ -77,28 +79,32 @@ async function loadRooms() {
   catch (error) { roomList.textContent = "Couldn't connect to the chat server."; showLocked("Server not ready",error.message,false); }
 }
 function chooseRoom(room) {
-  stopPolling(); selectedRoom = room; sessionToken = null; lastMessageId = 0;
+  stopPolling(); messageGeneration++; selectedRoom = room; sessionToken = null; memberId = null; lastMessageId = 0; lastChangeId = 0; lastClearThrough = 0;
   clearAttachmentUrls(); pendingAttachment = null; $("file-input").value = ""; addFileButtonState();
   renderRooms();
-  roomTitle.textContent = displayLabel(room.name); roomSubtitle.textContent = "Enter this room’s password to continue";
-  showLocked("This room is locked.", "Only someone with this room’s password can open the conversation.", true);
+  roomTitle.textContent = displayLabel(room.name); roomSubtitle.textContent = "Sign in with the room and account passwords";
+  showLocked("This room is locked.", "Enter the room password and your personal account password to continue.", true);
   passwordInput.focus();
 }
 loginForm.addEventListener("submit", async event => {
   event.preventDefault(); if (!selectedRoom) return;
   const button = loginForm.querySelector("button"); button.disabled = true; gateError.textContent = "Checking password…";
   try {
-    const data = await api("/api/login",{method:"POST",body:JSON.stringify({roomId:selectedRoom.id,password:passwordInput.value,name:nameInput.value.trim() || "Guest"})});
-    sessionToken = data.token; displayName = data.name; passwordInput.value = "";
+    const data = await api("/api/login",{method:"POST",body:JSON.stringify({roomId:selectedRoom.id,password:passwordInput.value,name:nameInput.value.trim(),memberPassword:accountPasswordInput.value})});
+    sessionToken = data.token; memberId = data.memberId; displayName = data.name; passwordInput.value = ""; accountPasswordInput.value = "";
+    messageGeneration++; lastClearThrough = Number(data.clearThrough) || 0; lastMessageId = lastClearThrough; lastChangeId = Number(data.changeCursor) || 0;
     lockedView.hidden = true; chatWindow.hidden = false; composer.hidden = false;
+    clearHistoryButton.hidden = false;
     roomSubtitle.textContent = "Unlocked · " + displayLabel(displayName);
     chatWindow.replaceChildren(); await fetchMessages(); pollHandle = setInterval(fetchMessages,2500); messageInput.focus();
   } catch (error) { gateError.textContent = error.message; }
   finally { button.disabled = false; }
 });
-function renderMessage(message) {
+function renderMessage(message, append = true) {
   const sender = displayLabel(message.sender);
-  const article = node("article","message" + (sender === displayLabel(displayName) ? " my-message" : ""));
+  const isMine = String(message.memberId) === String(memberId);
+  const article = node("article","message" + (isMine ? " my-message" : ""));
+  article.dataset.messageId = String(message.id);
   const sentAt = new Date(Number.isFinite(Number(message.createdAt)) ? Number(message.createdAt) : message.createdAt);
   const validSentAt = Number.isNaN(sentAt.getTime()) ? new Date() : sentAt;
   const time = node("time","message-time",validSentAt.toLocaleString([], {year:"numeric",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}));
@@ -135,9 +141,96 @@ function renderMessage(message) {
     }
     card.append(details,download); article.append(card);
   }
-  chatWindow.append(article);
-  while (chatWindow.childElementCount > 500) chatWindow.firstElementChild?.remove();
-  chatWindow.scrollTop = chatWindow.scrollHeight;
+  article.dataset.messageContent = content;
+  if (isMine) {
+    const actions = node("div","message-actions");
+    const editButton = node("button","message-action","Edit");
+    editButton.type = "button";
+    editButton.addEventListener("click", () => startMessageEdit(article, message, Boolean(attachment), actions));
+    const deleteButton = node("button","message-action","Delete");
+    deleteButton.type = "button";
+    deleteButton.addEventListener("click", () => deleteMessage(message.id, article, deleteButton));
+    actions.append(editButton, deleteButton);
+    article.append(actions);
+  }
+  if (append) {
+    chatWindow.append(article);
+    while (chatWindow.childElementCount > 500) chatWindow.firstElementChild?.remove();
+    chatWindow.scrollTop = chatWindow.scrollHeight;
+  }
+  return article;
+}
+function startMessageEdit(article, message, hasAttachment, actions) {
+  const editor = node("form","message-editor");
+  const textarea = node("textarea","message-edit-input");
+  textarea.value = article.dataset.messageContent || "";
+  textarea.maxLength = 4000;
+  textarea.setAttribute("aria-label","Edit message");
+  const controls = node("div","message-edit-controls");
+  const cancel = node("button","message-action","Cancel");
+  cancel.type = "button";
+  const save = node("button","message-action","Save");
+  save.type = "submit";
+  controls.append(cancel, save);
+  editor.append(textarea, controls);
+  const originalText = article.querySelector(".message-text");
+  if (originalText) originalText.replaceWith(editor);
+  else article.insertBefore(editor, article.querySelector(".message-image, .file-card") || actions);
+  actions.hidden = true;
+  cancel.addEventListener("click", () => {
+    if (originalText) editor.replaceWith(originalText);
+    else editor.remove();
+    actions.hidden = false;
+  });
+  editor.addEventListener("submit", async event => {
+    event.preventDefault();
+    const content = textarea.value.trim();
+    if (!content && !hasAttachment) {
+      uploadStatus.textContent = "A message can't be empty.";
+      return;
+    }
+    save.disabled = true;
+    try {
+      await api("/api/messages/" + encodeURIComponent(message.id), {
+        method: "PATCH",
+        body: JSON.stringify({ content })
+      });
+      if (content) editor.replaceWith(renderTextWithLinks(content));
+      else editor.remove();
+      article.dataset.messageContent = content;
+      actions.hidden = false;
+      uploadStatus.textContent = "";
+    } catch (error) {
+      uploadStatus.textContent = error.message;
+      save.disabled = false;
+    }
+  });
+  textarea.focus();
+}
+async function deleteMessage(id, article, button) {
+  if (!confirm("Delete this message? This can't be undone.")) return;
+  button.disabled = true;
+  try {
+    await api("/api/messages/" + encodeURIComponent(id), { method: "DELETE" });
+    article.remove();
+    uploadStatus.textContent = "";
+  } catch (error) {
+    uploadStatus.textContent = error.message;
+    button.disabled = false;
+  }
+}
+function applyMessageChange(change) {
+  const existing = [...chatWindow.querySelectorAll(".message")].find(article => article.dataset.messageId === String(change.messageId));
+  if (!existing) return;
+  if (change.action === "delete" || !change.id) {
+    existing.remove();
+    return;
+  }
+  const wasAtBottom = chatWindow.scrollHeight - chatWindow.scrollTop - chatWindow.clientHeight < 40;
+  const scrollTop = chatWindow.scrollTop;
+  const replacement = renderMessage(change, false);
+  existing.replaceWith(replacement);
+  chatWindow.scrollTop = wasAtBottom ? chatWindow.scrollHeight : scrollTop;
 }
 async function loadAttachment(key, token, image, download) {
   try {
@@ -166,10 +259,19 @@ function formatBytes(bytes) {
 }
 async function fetchMessages() {
   if (!sessionToken) return;
+  const token = sessionToken, generation = messageGeneration;
   try {
-    const data = await api("/api/messages?after="+lastMessageId);
+    const data = await api("/api/messages?after="+lastMessageId+"&changesAfter="+lastChangeId, {}, token);
+    if (token !== sessionToken || generation !== messageGeneration) return;
+    const clearThrough = Number(data.clearThrough) || 0;
+    if (clearThrough > lastClearThrough) {
+      lastClearThrough = clearThrough; lastMessageId = clearThrough; clearAttachmentUrls(); chatWindow.replaceChildren();
+      return;
+    }
     (data.messages || []).forEach(message => { renderMessage(message); lastMessageId = Math.max(lastMessageId,message.id); });
+    (data.changes || []).forEach(change => { applyMessageChange(change); lastChangeId = Math.max(lastChangeId,change.eventId); });
   } catch (error) {
+    if (token !== sessionToken) return;
     if (error.message.includes("session expired")) { lockRoom(error.message); }
     else uploadStatus.textContent = error.message;
   }
@@ -186,7 +288,7 @@ composer.addEventListener("submit", async event => {
       attachment = await uploadAttachment(file, token);
     }
     if (sessionToken !== token || !selectedRoom || selectedRoom.id !== roomId) return;
-    await api("/api/messages",{method:"POST",body:JSON.stringify({content,sender:displayName,attachment})},token);
+    await api("/api/messages",{method:"POST",body:JSON.stringify({content,attachment})},token);
     messageInput.value = ""; pendingAttachment = null; addFileButtonState(); resizeInput(); await fetchMessages();
   }
   catch(error) { uploadStatus.textContent = error.message; }
@@ -217,10 +319,26 @@ function resizeInput() { messageInput.style.height="auto"; messageInput.style.he
 messageInput.addEventListener("input",resizeInput);
 messageInput.addEventListener("keydown",event=>{ if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();composer.requestSubmit();} });
 function lockRoom(reason="Room locked.") {
-  stopPolling(); sessionToken=null; lastMessageId=0; clearAttachmentUrls(); pendingAttachment=null; $("file-input").value=""; addFileButtonState(); chatWindow.replaceChildren();
+  stopPolling(); messageGeneration++; sessionToken=null; memberId=null; lastMessageId=0; lastChangeId=0; lastClearThrough=0; clearAttachmentUrls(); pendingAttachment=null; $("file-input").value=""; addFileButtonState(); chatWindow.replaceChildren();
   roomSubtitle.textContent="Locked"; showLocked("This room is locked.",reason,true);
 }
 $("lock-btn").addEventListener("click",()=>lockRoom());
+$("clear-history-btn").addEventListener("click",async()=>{
+  if (!sessionToken || !memberId || !confirm("Clear all messages from your account on all your devices? Other participants will still see their history.")) return;
+  const token=sessionToken, account=memberId;
+  clearHistoryButton.disabled=true; stopPolling(); messageGeneration++;
+  try {
+    const data=await api("/api/history/clear",{method:"POST"},token);
+    if (token!==sessionToken || account!==memberId) return;
+    lastMessageId=Number(data.clearedThrough)||0; lastClearThrough=lastMessageId; lastChangeId=Number(data.changesThrough)||0; clearAttachmentUrls(); chatWindow.replaceChildren();
+    uploadStatus.textContent="Your history was cleared. Other participants can still see theirs.";
+  } catch(error) {
+    if (token===sessionToken) uploadStatus.textContent=error.message;
+  } finally {
+    clearHistoryButton.disabled=false;
+    if (token===sessionToken) pollHandle=setInterval(fetchMessages,2500);
+  }
+});
 $("add-room-open").addEventListener("click",()=>{
   $("create-room-status").textContent="";
   const firstRoom=rooms.length===0;
@@ -229,6 +347,40 @@ $("add-room-open").addEventListener("click",()=>{
   addDialog.showModal();
 });
 $("close-modal").addEventListener("click",()=>addDialog.close());
+$("add-member-open").addEventListener("click",()=>{
+  const select=$("member-room");
+  select.replaceChildren();
+  rooms.forEach(room=>{
+    const option=node("option","",displayLabel(room.name));
+    option.value=room.id;
+    select.append(option);
+  });
+  if(selectedRoom) select.value=selectedRoom.id;
+  $("member-create-status").textContent=""; $("member-create-status").classList.remove("success");
+  addMemberDialog.showModal();
+});
+$("close-member-modal").addEventListener("click",()=>addMemberDialog.close());
+$("add-member-form").addEventListener("submit",async event=>{
+  event.preventDefault();
+  const form=event.currentTarget, status=$("member-create-status"), button=form.querySelector("button[type=submit]");
+  button.disabled=true; status.textContent="Creating account…";
+  try {
+    const response=await fetch(API_BASE+"/api/admin/members",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","X-Admin-Key":$("member-admin-key").value},
+      body:JSON.stringify({roomId:$("member-room").value,name:$("member-name").value,password:$("member-password").value})
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok) throw new Error(data.error||"Could not create account.");
+    status.textContent=displayLabel(data.member.name)+" account created. Keep its personal password safe; it can't be recovered."; status.classList.add("success");
+    $("member-admin-key").value="";
+    $("member-password").value="";
+  } catch(error) {
+    status.textContent=error.message; status.classList.remove("success");
+  } finally {
+    button.disabled=false;
+  }
+});
 $("add-room-form").addEventListener("submit",async event=>{
   event.preventDefault(); const status=$("create-room-status"), button=event.currentTarget.querySelector("button[type=submit]"); button.disabled=true; status.textContent="Creating room…";
   try {

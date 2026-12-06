@@ -1,6 +1,6 @@
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Admin-Key",
   "Access-Control-Max-Age": "86400"
 };
@@ -10,9 +10,25 @@ const FIREBASE_BUCKET = "our-private-space-589d7.firebasestorage.app";
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
 const FIREBASE_SCOPE = "https://www.googleapis.com/auth/devstorage.read_write";
 let cachedFirebaseToken = null, firebaseTokenExpiresAt = 0, firebaseTokenRequest = null;
+const ATTACHMENT_PREFIX = "[[velochat-file:";
 const hex = bytes => [...new Uint8Array(bytes)].map(x => x.toString(16).padStart(2, "0")).join("");
 const randomHex = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return hex(a); };
 async function sha256(value) { return hex(await crypto.subtle.digest("SHA-256", enc.encode(value))); }
+function normalizeMemberName(value) { return String(value || "").trim().replace(/\s+/g, " ").toLowerCase(); }
+function legacySenderNames(nameKey) {
+  if (nameKey === "agent black cat") return ["hriday", "agent blackcat"];
+  if (nameKey === "agent eagle") return ["hiya"];
+  return [];
+}
+function storedAttachment(content) {
+  if (!content.startsWith(ATTACHMENT_PREFIX)) return { prefix: "", metadata: null };
+  const end = content.indexOf("]]");
+  if (end < 0) throw new Error("Stored attachment metadata is invalid.");
+  return {
+    prefix: content.slice(0, end + 2),
+    metadata: JSON.parse(content.slice(ATTACHMENT_PREFIX.length, end))
+  };
+}
 function base64Url(value) {
   const bytes = typeof value === "string" ? enc.encode(value) : new Uint8Array(value);
   let binary = "";
@@ -86,6 +102,17 @@ async function firebaseStorageRequest(env, url, options = {}) {
   const accessToken = await firebaseAccessToken(env);
   return fetch(url, { ...options, headers: { Authorization: "Bearer " + accessToken, ...(options.headers || {}) } });
 }
+async function deleteStorageObject(env, key) {
+  const url = storageObjectUrl(key);
+  url.searchParams.delete("alt");
+  const response = await firebaseStorageRequest(env, url, { method: "DELETE" });
+  if (response.status === 404) return true;
+  if (!response.ok) {
+    console.error("Firebase Storage delete failed", response.status, await response.text());
+    return false;
+  }
+  return true;
+}
 async function passwordHash(password, salt) {
   const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
   return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: 210000 }, key, 256));
@@ -96,11 +123,16 @@ function equal(a, b) {
   return diff === 0;
 }
 async function session(request, env) {
-  const token = (request.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "");
+  const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token || token.length < 40) return null;
-  const row = await env.DB.prepare("SELECT room_id, expires_at FROM sessions WHERE token_hash = ?").bind(await sha256(token)).first();
+  const row = await env.DB.prepare("SELECT sessions.room_id, sessions.member_id, sessions.expires_at, room_members.name, room_members.clear_through FROM sessions JOIN room_members ON room_members.id = sessions.member_id WHERE sessions.token_hash = ?").bind(await sha256(token)).first();
   if (!row || row.expires_at < Date.now()) return null;
-  return row.room_id;
+  return {
+    roomId: row.room_id,
+    memberId: row.member_id,
+    name: row.name,
+    clearThrough: Number(row.clear_through || 0)
+  };
 }
 async function handle(request, env) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
@@ -111,8 +143,8 @@ async function handle(request, env) {
     return json({ rooms: results || [] });
   }
   if (url.pathname === "/api/files" && request.method === "POST") {
-    const roomId = await session(request, env);
-    if (!roomId) return json({ error: "Your room session expired. Enter the password again." }, 401);
+    const auth = await session(request, env);
+    if (!auth) return json({ error: "Your room session expired. Enter the password again." }, 401);
     if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: "File storage is not configured yet." }, 503);
     const declaredSize = Number(request.headers.get("Content-Length") || 0);
     if (declaredSize > MAX_FILE_SIZE) return json({ error: "Choose a file smaller than 25 MB." }, 413);
@@ -121,7 +153,7 @@ async function handle(request, env) {
     if (!name || !/^[\w.+-]+\/[\w.+-]+$/.test(type)) return json({ error: "Choose a valid file." }, 400);
     const file = await readFileBody(request);
     if (!file) return json({ error: "Choose a file smaller than 25 MB." }, 413);
-    const key = "rooms/" + roomId + "/" + randomHex(16);
+    const key = "rooms/" + auth.roomId + "/" + randomHex(16);
     const response = await firebaseStorageRequest(env, storageObjectUrl(key, true), {
       method: "POST",
       headers: { "Content-Type": type },
@@ -134,10 +166,10 @@ async function handle(request, env) {
     return json({ key, name, type, size: file.byteLength }, 201);
   }
   if (url.pathname === "/api/files" && request.method === "GET") {
-    const roomId = await session(request, env);
-    if (!roomId) return json({ error: "Your room session expired. Enter the password again." }, 401);
+    const auth = await session(request, env);
+    if (!auth) return json({ error: "Your room session expired. Enter the password again." }, 401);
     const key = String(url.searchParams.get("key") || "");
-    const roomPrefix = "rooms/" + roomId + "/";
+    const roomPrefix = "rooms/" + auth.roomId + "/";
     if (!key.startsWith(roomPrefix) || !/^[a-f0-9]{32}$/.test(key.slice(roomPrefix.length))) return json({ error: "File not found." }, 404);
     const response = await firebaseStorageRequest(env, storageObjectUrl(key));
     if (!response.ok) {
@@ -153,42 +185,99 @@ async function handle(request, env) {
     const body = await request.json().catch(() => ({}));
     const roomId = String(body.roomId || "");
     const password = String(body.password || "");
-    const sender = String(body.name || "Guest").trim().slice(0, 32) || "Guest";
-    if (!roomId || password.length < 1 || password.length > 256) return json({ error: "Enter the room password." }, 400);
+    const name = String(body.name || "").trim().replace(/\s+/g, " ").slice(0, 32);
+    const nameKey = normalizeMemberName(name);
+    const memberPassword = String(body.memberPassword || "");
+    if (!roomId || password.length < 1 || password.length > 256 || !nameKey || memberPassword.length < 12 || memberPassword.length > 256) {
+      return json({ error: "Enter the room password, account name, and personal password." }, 400);
+    }
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     const attemptKey = await sha256(roomId + ":" + ip);
     const now = Date.now();
     const attempt = await env.DB.prepare("SELECT attempts, window_started FROM login_attempts WHERE attempt_key = ?").bind(attemptKey).first();
     if (attempt && now - attempt.window_started < 900000 && attempt.attempts >= 8) return json({ error: "Too many attempts. Try again in 15 minutes." }, 429);
     const room = await env.DB.prepare("SELECT id, salt, password_hash FROM rooms WHERE id = ?").bind(roomId).first();
-    const candidate = room ? await passwordHash(password, room.salt) : await passwordHash(password, "not-a-real-room-salt");
-    if (!room || !equal(candidate, room.password_hash)) {
+    const member = room ? await env.DB.prepare("SELECT id, name, salt, password_hash, clear_through AS clearThrough FROM room_members WHERE room_id = ? AND name_key = ?").bind(roomId, nameKey).first() : null;
+    const roomCandidate = await passwordHash(password, room ? room.salt : "not-a-real-room-salt");
+    const memberCandidate = await passwordHash(memberPassword, member ? member.salt : "not-a-real-member-salt");
+    if (!room || !member || !equal(roomCandidate, room.password_hash) || !equal(memberCandidate, member.password_hash)) {
       if (attempt && now - attempt.window_started < 900000) {
         await env.DB.prepare("UPDATE login_attempts SET attempts = attempts + 1 WHERE attempt_key = ?").bind(attemptKey).run();
       } else {
         await env.DB.prepare("INSERT OR REPLACE INTO login_attempts (attempt_key, attempts, window_started) VALUES (?, 1, ?)").bind(attemptKey, now).run();
       }
-      return json({ error: "That password didn't match. Try again." }, 401);
+      return json({ error: "The room or account sign-in details didn't match." }, 401);
     }
     await env.DB.prepare("DELETE FROM login_attempts WHERE attempt_key = ?").bind(attemptKey).run();
     const token = randomHex(32);
     const expires = now + 7 * 24 * 60 * 60 * 1000;
-    await env.DB.prepare("INSERT INTO sessions (token_hash, room_id, expires_at, created_at) VALUES (?, ?, ?, ?)").bind(await sha256(token), roomId, expires, now).run();
-    return json({ token, roomId, name: sender, expiresAt: expires });
+    const changeState = await env.DB.prepare("SELECT COALESCE(MAX(id), 0) AS id FROM message_events WHERE room_id = ?").bind(roomId).first();
+    await env.DB.prepare("INSERT INTO sessions (token_hash, room_id, expires_at, created_at, member_id) VALUES (?, ?, ?, ?, ?)").bind(await sha256(token), roomId, expires, now, member.id).run();
+    return json({ token, roomId, memberId: member.id, name: member.name, clearThrough: Number(member.clearThrough || 0), changeCursor: Number(changeState && changeState.id || 0), expiresAt: expires });
   }
-  if (url.pathname === "/api/messages" && request.method === "GET") {
-    const roomId = await session(request, env);
-    if (!roomId) return json({ error: "Your room session expired. Enter the password again." }, 401);
-    const after = Math.max(0, Number(url.searchParams.get("after") || 0));
-    const { results } = await env.DB.prepare("SELECT id, sender, content, created_at AS createdAt FROM messages WHERE room_id = ? AND id > ? ORDER BY id ASC LIMIT 200").bind(roomId, after).all();
-    return json({ messages: results || [] });
-  }
-  if (url.pathname === "/api/messages" && request.method === "POST") {
-    const roomId = await session(request, env);
-    if (!roomId) return json({ error: "Your room session expired. Enter the password again." }, 401);
+  const messageMatch = url.pathname.match(/^\/api\/messages\/(\d+)$/);
+  if (messageMatch && request.method === "PATCH") {
+    const auth = await session(request, env);
+    if (!auth) return json({ error: "Your room session expired. Enter the password again." }, 401);
+    const id = Number(messageMatch[1]);
+    if (!Number.isSafeInteger(id) || id < 1) return json({ error: "Message not found." }, 404);
     const body = await request.json().catch(() => ({}));
     const content = String(body.content || "").trim();
-    const sender = String(body.sender || "Guest").trim().slice(0, 32) || "Guest";
+    if (content.length > 4000) return json({ error: "Messages must be at most 4000 characters." }, 400);
+    const message = await env.DB.prepare("SELECT content FROM messages WHERE id = ? AND room_id = ? AND member_id = ?").bind(id, auth.roomId, auth.memberId).first();
+    if (!message) return json({ error: "Message not found or you can't edit it." }, 404);
+    const attachment = storedAttachment(message.content);
+    if (!content && !attachment.prefix) return json({ error: "A message can't be empty." }, 400);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE messages SET content = ? WHERE id = ? AND room_id = ? AND member_id = ?").bind(attachment.prefix + content, id, auth.roomId, auth.memberId),
+      env.DB.prepare("INSERT INTO message_events (room_id, message_id, member_id, action, created_at) VALUES (?, ?, ?, 'edit', ?)").bind(auth.roomId, id, auth.memberId, Date.now())
+    ]);
+    return json({ ok: true, id });
+  }
+  if (messageMatch && request.method === "DELETE") {
+    const auth = await session(request, env);
+    if (!auth) return json({ error: "Your room session expired. Enter the password again." }, 401);
+    const id = Number(messageMatch[1]);
+    if (!Number.isSafeInteger(id) || id < 1) return json({ error: "Message not found." }, 404);
+    const message = await env.DB.prepare("SELECT content FROM messages WHERE id = ? AND room_id = ? AND member_id = ?").bind(id, auth.roomId, auth.memberId).first();
+    if (!message) return json({ error: "Message not found or you can't delete it." }, 404);
+    const attachment = storedAttachment(message.content).metadata;
+    if (attachment && attachment.key) {
+      const roomPrefix = "rooms/" + auth.roomId + "/";
+      if (!attachment.key.startsWith(roomPrefix) || !/^[a-f0-9]{32}$/.test(attachment.key.slice(roomPrefix.length))) return json({ error: "Stored attachment reference is invalid." }, 500);
+      if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: "File storage is not configured; the message was not deleted." }, 503);
+      if (!await deleteStorageObject(env, attachment.key)) return json({ error: "The attached file couldn't be deleted; the message was not deleted." }, 502);
+    }
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM messages WHERE id = ? AND room_id = ? AND member_id = ?").bind(id, auth.roomId, auth.memberId),
+      env.DB.prepare("INSERT INTO message_events (room_id, message_id, member_id, action, created_at) VALUES (?, ?, ?, 'delete', ?)").bind(auth.roomId, id, auth.memberId, Date.now())
+    ]);
+    return json({ ok: true, id });
+  }
+  if (url.pathname === "/api/history/clear" && request.method === "POST") {
+    const auth = await session(request, env);
+    if (!auth) return json({ error: "Your room session expired. Enter the password again." }, 401);
+    const latest = await env.DB.prepare("SELECT COALESCE(MAX(id), 0) AS id FROM messages WHERE room_id = ?").bind(auth.roomId).first();
+    const changes = await env.DB.prepare("SELECT COALESCE(MAX(id), 0) AS id FROM message_events WHERE room_id = ?").bind(auth.roomId).first();
+    const clearedThrough = Math.max(auth.clearThrough, Number(latest && latest.id || 0));
+    await env.DB.prepare("UPDATE room_members SET clear_through = ? WHERE id = ? AND room_id = ?").bind(clearedThrough, auth.memberId, auth.roomId).run();
+    return json({ ok: true, clearedThrough, changesThrough: Number(changes && changes.id || 0) });
+  }
+  if (url.pathname === "/api/messages" && request.method === "GET") {
+    const auth = await session(request, env);
+    if (!auth) return json({ error: "Your room session expired. Enter the password again." }, 401);
+    const after = Math.max(0, Number(url.searchParams.get("after") || 0));
+    const { results } = await env.DB.prepare("SELECT id, sender, member_id AS memberId, content, created_at AS createdAt FROM messages WHERE room_id = ? AND id > ? AND id > ? ORDER BY id ASC LIMIT 200").bind(auth.roomId, after, auth.clearThrough).all();
+    const changesAfter = Math.max(0, Number(url.searchParams.get("changesAfter") || 0));
+    const changes = await env.DB.prepare("SELECT events.id AS eventId, events.message_id AS messageId, events.action, messages.id, messages.sender, messages.member_id AS memberId, messages.content, messages.created_at AS createdAt FROM message_events AS events LEFT JOIN messages ON messages.id = events.message_id AND messages.room_id = events.room_id AND events.message_id > ? WHERE events.room_id = ? AND events.id > ? ORDER BY events.id ASC LIMIT 200").bind(auth.clearThrough, auth.roomId, changesAfter).all();
+    return json({ messages: results || [], changes: changes.results || [], clearThrough: auth.clearThrough });
+  }
+  if (url.pathname === "/api/messages" && request.method === "POST") {
+    const auth = await session(request, env);
+    if (!auth) return json({ error: "Your room session expired. Enter the password again." }, 401);
+    const body = await request.json().catch(() => ({}));
+    const content = String(body.content || "").trim();
+    const sender = auth.name;
     if (content.length > 4000) return json({ error: "Messages must be at most 4000 characters." }, 400);
     let attachment = body.attachment;
     let storedContent = content;
@@ -200,7 +289,7 @@ async function handle(request, env) {
       if (!name || !Number.isInteger(size) || size < 0 || size > MAX_FILE_SIZE) return json({ error: "Choose a valid file smaller than 25 MB." }, 400);
       if (attachment.key) {
         const key = String(attachment.key);
-        const prefix = "rooms/" + roomId + "/";
+        const prefix = "rooms/" + auth.roomId + "/";
         if (!key.startsWith(prefix) || !/^[a-f0-9]{32}$/.test(key.slice(prefix.length))) return json({ error: "Invalid attachment reference." }, 400);
         storedContent = "[[velochat-file:" + JSON.stringify({ name: encodeURIComponent(name), type, size, key }) + "]]" + content;
       } else {
@@ -214,7 +303,7 @@ async function handle(request, env) {
       }
     }
     if (!storedContent) return json({ error: "Write a message or attach a file." }, 400);
-    const result = await env.DB.prepare("INSERT INTO messages (room_id, sender, content, created_at) VALUES (?, ?, ?, ?)").bind(roomId, sender, storedContent, Date.now()).run();
+    const result = await env.DB.prepare("INSERT INTO messages (room_id, member_id, sender, content, created_at) VALUES (?, ?, ?, ?, ?)").bind(auth.roomId, auth.memberId, sender, storedContent, Date.now()).run();
     return json({ id: result.meta.last_row_id, ok: true }, 201);
   }
   if (url.pathname === "/api/setup" && request.method === "POST") {
@@ -238,6 +327,31 @@ async function handle(request, env) {
     const id = randomHex(12), salt = randomHex(16), hash = await passwordHash(password, salt);
     await env.DB.prepare("INSERT INTO rooms (id, name, salt, password_hash, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, name, salt, hash, Date.now()).run();
     return json({ room: { id, name } }, 201);
+  }
+  if (url.pathname === "/api/admin/members" && request.method === "POST") {
+    if (!env.ADMIN_KEY || !equal(request.headers.get("X-Admin-Key") || "", env.ADMIN_KEY)) return json({ error: "Admin key required." }, 403);
+    const body = await request.json().catch(() => ({}));
+    const roomId = String(body.roomId || "");
+    const name = String(body.name || "").trim().replace(/\s+/g, " ").slice(0, 32);
+    const nameKey = normalizeMemberName(name);
+    const password = String(body.password || "");
+    if (!roomId || !nameKey || password.length < 12 || password.length > 256) {
+      return json({ error: "Choose an account name and a personal password of at least 12 characters." }, 400);
+    }
+    const room = await env.DB.prepare("SELECT id FROM rooms WHERE id = ?").bind(roomId).first();
+    if (!room) return json({ error: "Room not found." }, 404);
+    const existing = await env.DB.prepare("SELECT id FROM room_members WHERE room_id = ? AND name_key = ?").bind(roomId, nameKey).first();
+    if (existing) return json({ error: "That account already exists in this room." }, 409);
+    const id = randomHex(12), salt = randomHex(16), hash = await passwordHash(password, salt);
+    const legacyNames = [...new Set([nameKey, ...legacySenderNames(nameKey)])];
+    const placeholders = legacyNames.map(() => "?").join(", ");
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO room_members (id, room_id, name, name_key, salt, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .bind(id, roomId, name, nameKey, salt, hash, Date.now()),
+      env.DB.prepare("UPDATE messages SET member_id = ? WHERE room_id = ? AND member_id IS NULL AND LOWER(TRIM(sender)) IN (" + placeholders + ")")
+        .bind(id, roomId, ...legacyNames)
+    ]);
+    return json({ ok: true, member: { id, roomId, name } }, 201);
   }
   return json({ error: "Not found." }, 404);
 }

@@ -2,7 +2,7 @@
 
 ## Website password
 
-The Pages Function in `functions/_middleware.js` protects every website path with a signed cookie that lasts for the browser session. The signature expires after seven days. The website passphrase is not stored in the repository. The chat API remains on its separate Worker and continues to use room passwords.
+The Pages Function in `functions/_middleware.js` protects every website path with a signed cookie that lasts for the browser session. The signature expires after seven days. The website passphrase is not stored in the repository. The chat API remains on its separate Worker and requires both the room password and a personal account password.
 
 Before deploying the password gate, add these as **production secrets** in the Cloudflare Pages project settings:
 
