@@ -31,6 +31,27 @@ async function uploadAttachment(file, token) {
   return data;
 }
 function node(tag, cls, text) { const el = document.createElement(tag); if (cls) el.className = cls; if (text !== undefined) el.textContent = text; return el; }
+function renderTextWithLinks(text) {
+  const paragraph = node("p","message-text");
+  const urlPattern = /https?:\/\/[^\s<]+/gi;
+  let start = 0;
+  for (const match of text.matchAll(urlPattern)) {
+    if (match.index > start) paragraph.append(document.createTextNode(text.slice(start, match.index)));
+    const rawUrl = match[0];
+    const trailing = rawUrl.match(/[),.!?;:]+$/)?.[0] || "";
+    const urlText = trailing ? rawUrl.slice(0, -trailing.length) : rawUrl;
+    if (!urlText) continue;
+    const link = node("a","message-link",urlText);
+    link.href = urlText;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    paragraph.append(link);
+    if (trailing) paragraph.append(document.createTextNode(trailing));
+    start = match.index + rawUrl.length;
+  }
+  if (start < text.length) paragraph.append(document.createTextNode(text.slice(start)));
+  return paragraph;
+}
 function stopPolling() { if (pollHandle) clearInterval(pollHandle); pollHandle = null; }
 function clearAttachmentUrls() { attachmentUrls.forEach(url => URL.revokeObjectURL(url)); attachmentUrls.clear(); }
 function showLocked(title, copy, needsPassword) {
@@ -74,9 +95,10 @@ loginForm.addEventListener("submit", async event => {
 });
 function renderMessage(message) {
   const article = node("article","message" + (message.sender === displayName ? " my-message" : ""));
-  const sentAt = new Date(message.createdAt);
-  const time = node("time","message-time",sentAt.toLocaleString([], {year:"numeric",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}));
-  time.dateTime = sentAt.toISOString();
+  const sentAt = new Date(Number.isFinite(Number(message.createdAt)) ? Number(message.createdAt) : message.createdAt);
+  const validSentAt = Number.isNaN(sentAt.getTime()) ? new Date() : sentAt;
+  const time = node("time","message-time",validSentAt.toLocaleString([], {year:"numeric",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}));
+  time.dateTime = validSentAt.toISOString();
   const meta = node("div","message-meta"); meta.append(node("span","sender-name",message.sender),time);
   article.append(meta);
   let content = message.content;
@@ -91,7 +113,7 @@ function renderMessage(message) {
       } catch (_) { attachment = null; }
     }
   }
-  if (content) article.append(node("p","message-text",content));
+  if (content) article.append(renderTextWithLinks(content));
   if (attachment && attachment.name && (attachment.dataUrl || attachment.key)) {
     const image = /^image\/(png|jpeg|gif|webp)$/i.test(attachment.type || "") ? node("img","message-image") : null;
     if (image) { image.alt = attachment.name; article.append(image); }
@@ -109,7 +131,9 @@ function renderMessage(message) {
     }
     card.append(details,download); article.append(card);
   }
-  chatWindow.append(article); chatWindow.scrollTop = chatWindow.scrollHeight;
+  chatWindow.append(article);
+  while (chatWindow.childElementCount > 500) chatWindow.firstElementChild?.remove();
+  chatWindow.scrollTop = chatWindow.scrollHeight;
 }
 async function loadAttachment(key, token, image, download) {
   try {
