@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+  <defs>
+    <linearGradient id="blue" x1="20" y1="14" x2="63" y2="84" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#70D8F4"/>
+      <stop offset="1" stop-color="#3299F4"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="48" y1="28" x2="82" y2="81" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFD51C"/>
+      <stop offset="1" stop-color="#EE9F59"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#blue)" d="M47 7C26 7 9 24 9 45c0 17 11 31 27 36-1 6-5 12-10 16 12-2 21-10 25-20 20-3 35-20 35-41C86 20 69 7 47 7Zm0 10c16 0 29 13 29 29S63 75 47 75 18 62 18 46s13-29 29-29Z" fill-rule="evenodd"/>
+  <path fill="url(#gold)" d="M62 26c17 0 30 13 30 30S79 86 62 86c-9 0-17-4-22-10 10 5 21 5 30 1-7-3-12-8-15-13 5-4 8-10 8-17 0-9-6-17-15-20 4-1 9-1 14-1Z"/>
+  <path fill="#E8F7F5" d="M65 11c17-5 30-3 33 6 2 6-2 14-10 22 6-9 7-16 3-20-4-6-14-8-26-8Z"/>
+  <path fill="#E8F7F5" d="M18 45C9 55 7 64 12 69c7 7 27 2 55-16C45 72 22 83 9 75-2 68 2 55 18 45Z"/>
+  <circle cx="55" cy="55" r="4.3" fill="#252A2A"/>
+  <circle cx="67" cy="55" r="3.5" fill="#252A2A"/>
+  <circle cx="78" cy="55" r="2.8" fill="#252A2A"/>
+</svg>
