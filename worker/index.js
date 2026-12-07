@@ -115,7 +115,7 @@ async function deleteStorageObject(env, key) {
 }
 async function passwordHash(password, salt) {
   const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
-  return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: 210000 }, key, 256));
+  return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: 100000 }, key, 256));
 }
 function equal(a, b) {
   if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
@@ -334,18 +334,22 @@ async function handle(request, env) {
     const roomId = String(body.roomId || "");
     const name = String(body.name || "").trim().replace(/\s+/g, " ").slice(0, 32);
     const nameKey = normalizeMemberName(name);
+    const roomPassword = String(body.roomPassword || "");
     const password = String(body.password || "");
-    if (!roomId || !nameKey || password.length < 12 || password.length > 256) {
-      return json({ error: "Choose an account name and a personal password of at least 12 characters." }, 400);
+    if (!roomId || !nameKey || roomPassword.length < 8 || roomPassword.length > 256 || password.length < 12 || password.length > 256) {
+      return json({ error: "Enter the current room password, choose an account name, and use a personal password of at least 12 characters." }, 400);
     }
     const room = await env.DB.prepare("SELECT id FROM rooms WHERE id = ?").bind(roomId).first();
     if (!room) return json({ error: "Room not found." }, 404);
     const existing = await env.DB.prepare("SELECT id FROM room_members WHERE room_id = ? AND name_key = ?").bind(roomId, nameKey).first();
     if (existing) return json({ error: "That account already exists in this room." }, 409);
-    const id = randomHex(12), salt = randomHex(16), hash = await passwordHash(password, salt);
+    const id = randomHex(12), salt = randomHex(16), roomSalt = randomHex(16);
+    const roomHash = await passwordHash(roomPassword, roomSalt);
+    const hash = await passwordHash(password, salt);
     const legacyNames = [...new Set([nameKey, ...legacySenderNames(nameKey)])];
     const placeholders = legacyNames.map(() => "?").join(", ");
     await env.DB.batch([
+      env.DB.prepare("UPDATE rooms SET salt = ?, password_hash = ? WHERE id = ?").bind(roomSalt, roomHash, roomId),
       env.DB.prepare("INSERT INTO room_members (id, room_id, name, name_key, salt, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .bind(id, roomId, name, nameKey, salt, hash, Date.now()),
       env.DB.prepare("UPDATE messages SET member_id = ? WHERE room_id = ? AND member_id IS NULL AND LOWER(TRIM(sender)) IN (" + placeholders + ")")

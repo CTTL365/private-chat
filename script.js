@@ -365,15 +365,19 @@ $("add-member-form").addEventListener("submit",async event=>{
   const form=event.currentTarget, status=$("member-create-status"), button=form.querySelector("button[type=submit]");
   button.disabled=true; status.textContent="Creating account…";
   try {
+    const roomPassword=$("member-room-password").value;
+    if(roomPassword!==$("member-room-password-confirm").value) throw new Error("The room password entries don't match.");
     const response=await fetch(API_BASE+"/api/admin/members",{
       method:"POST",
       headers:{"Content-Type":"application/json","X-Admin-Key":$("member-admin-key").value},
-      body:JSON.stringify({roomId:$("member-room").value,name:$("member-name").value,password:$("member-password").value})
+      body:JSON.stringify({roomId:$("member-room").value,name:$("member-name").value,roomPassword,password:$("member-password").value})
     });
     const data=await response.json().catch(()=>({}));
     if(!response.ok) throw new Error(data.error||"Could not create account.");
     status.textContent=displayLabel(data.member.name)+" account created. Keep its personal password safe; it can't be recovered."; status.classList.add("success");
     $("member-admin-key").value="";
+    $("member-room-password").value="";
+    $("member-room-password-confirm").value="";
     $("member-password").value="";
   } catch(error) {
     status.textContent=error.message; status.classList.remove("success");
