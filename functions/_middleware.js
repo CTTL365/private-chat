@@ -26,7 +26,7 @@ function loginPage(message = "") {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#171918">
-  <title>Unlock VeloChat</title>
+  <title>Unlock Faraops</title>
   <style>
     *{box-sizing:border-box}
     body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#171918;color:#e7e8e3;font:14px "Segoe UI","Helvetica Neue",sans-serif}
@@ -43,7 +43,7 @@ function loginPage(message = "") {
 </head>
 <body>
   <main>
-    <h1>VeloChat</h1>
+    <h1>Faraops</h1>
     <p>This private website requires a password to continue.</p>
     <form method="post" action="/__site_login">
       <label for="password">Website password</label>

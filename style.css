@@ -241,8 +241,17 @@ button { color: inherit; cursor: pointer; }
   background: var(--message);
 }
 .message.my-message { align-self: flex-end; border-color: #465046; background: var(--message-mine); }
+.message.is-pinned { border-color: #84937a; }
 .message-meta { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 3px 14px; margin-bottom: 5px; color: var(--accent); font-size: 12px; font-weight: 500; }
 .message-time { color: var(--muted); font-size: 11px; font-weight: 400; white-space: nowrap; }
+.message-pin-status { padding: 2px 6px; border-radius: 999px; background: #303730; color: var(--accent); font-size: 10px; white-space: nowrap; }
+.message-pin-status[hidden] { display: none; }
+.pinned-messages { display: flex; flex-direction: column; gap: 5px; max-height: 120px; overflow-y: auto; padding: 8px 24px; border-bottom: 1px solid var(--line); background: #1d201f; }
+.pinned-messages[hidden] { display: none; }
+.pinned-heading { color: var(--accent); font-size: 12px; }
+.pinned-message { display: flex; min-width: 0; gap: 8px; color: var(--muted); font-size: 12px; }
+.pinned-message strong { flex: 0 0 auto; color: var(--text); font-weight: 500; }
+.pinned-message span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .message-text { margin: 0; color: var(--text); font-size: 14px; line-height: 1.5; white-space: pre-wrap; }
 .message-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 7px; }
 .message-action { padding: 2px 0; border: 0; background: transparent; color: var(--muted); font-size: 11px; }

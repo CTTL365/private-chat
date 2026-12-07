@@ -215,6 +215,23 @@ async function handle(request, env) {
     await env.DB.prepare("INSERT INTO sessions (token_hash, room_id, expires_at, created_at, member_id) VALUES (?, ?, ?, ?, ?)").bind(await sha256(token), roomId, expires, now, member.id).run();
     return json({ token, roomId, memberId: member.id, name: member.name, clearThrough: Number(member.clearThrough || 0), changeCursor: Number(changeState && changeState.id || 0), expiresAt: expires });
   }
+  const pinMatch = url.pathname.match(/^\/api\/messages\/(\d+)\/pin$/);
+  if (pinMatch && request.method === "POST") {
+    const auth = await session(request, env);
+    if (!auth) return json({ error: "Your room session expired. Enter the password again." }, 401);
+    const id = Number(pinMatch[1]);
+    if (!Number.isSafeInteger(id) || id < 1) return json({ error: "Message not found." }, 404);
+    const body = await request.json().catch(() => ({}));
+    if (typeof body.pinned !== "boolean") return json({ error: "Choose whether to pin or unpin this message." }, 400);
+    const message = await env.DB.prepare("SELECT id FROM messages WHERE id = ? AND room_id = ? AND id > ?").bind(id, auth.roomId, auth.clearThrough).first();
+    if (!message) return json({ error: "Message not found." }, 404);
+    if (body.pinned) {
+      await env.DB.prepare("INSERT OR IGNORE INTO message_pins (room_id, message_id, member_id, pinned_at) VALUES (?, ?, ?, ?)").bind(auth.roomId, id, auth.memberId, Date.now()).run();
+    } else {
+      await env.DB.prepare("DELETE FROM message_pins WHERE room_id = ? AND message_id = ?").bind(auth.roomId, id).run();
+    }
+    return json({ ok: true, id, pinned: body.pinned });
+  }
   const messageMatch = url.pathname.match(/^\/api\/messages\/(\d+)$/);
   if (messageMatch && request.method === "PATCH") {
     const auth = await session(request, env);
@@ -249,6 +266,7 @@ async function handle(request, env) {
       if (!await deleteStorageObject(env, attachment.key)) return json({ error: "The attached file couldn't be deleted; the message was not deleted." }, 502);
     }
     await env.DB.batch([
+      env.DB.prepare("DELETE FROM message_pins WHERE room_id = ? AND message_id = ?").bind(auth.roomId, id),
       env.DB.prepare("DELETE FROM messages WHERE id = ? AND room_id = ? AND member_id = ?").bind(id, auth.roomId, auth.memberId),
       env.DB.prepare("INSERT INTO message_events (room_id, message_id, member_id, action, created_at) VALUES (?, ?, ?, 'delete', ?)").bind(auth.roomId, id, auth.memberId, Date.now())
     ]);
@@ -270,7 +288,8 @@ async function handle(request, env) {
     const { results } = await env.DB.prepare("SELECT id, sender, member_id AS memberId, content, created_at AS createdAt FROM messages WHERE room_id = ? AND id > ? AND id > ? ORDER BY id ASC LIMIT 200").bind(auth.roomId, after, auth.clearThrough).all();
     const changesAfter = Math.max(0, Number(url.searchParams.get("changesAfter") || 0));
     const changes = await env.DB.prepare("SELECT events.id AS eventId, events.message_id AS messageId, events.action, messages.id, messages.sender, messages.member_id AS memberId, messages.content, messages.created_at AS createdAt FROM message_events AS events LEFT JOIN messages ON messages.id = events.message_id AND messages.room_id = events.room_id AND events.message_id > ? WHERE events.room_id = ? AND events.id > ? ORDER BY events.id ASC LIMIT 200").bind(auth.clearThrough, auth.roomId, changesAfter).all();
-    return json({ messages: results || [], changes: changes.results || [], clearThrough: auth.clearThrough });
+    const pinned = await env.DB.prepare("SELECT messages.id, messages.sender, CASE WHEN messages.content LIKE '[[velochat-file:%' THEN '[Attachment] ' || substr(messages.content, instr(messages.content, ']]') + 2, 140) ELSE substr(messages.content, 1, 160) END AS preview FROM message_pins JOIN messages ON messages.id = message_pins.message_id AND messages.room_id = message_pins.room_id WHERE message_pins.room_id = ? AND messages.id > ? ORDER BY message_pins.pinned_at DESC").bind(auth.roomId, auth.clearThrough).all();
+    return json({ messages: results || [], changes: changes.results || [], pinnedMessages: pinned.results || [], clearThrough: auth.clearThrough });
   }
   if (url.pathname === "/api/messages" && request.method === "POST") {
     const auth = await session(request, env);

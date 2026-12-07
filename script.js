@@ -7,7 +7,7 @@ const loginForm = $("login-form"), passwordInput = $("room-password"), nameInput
 const chatWindow = $("chat-window"), composer = $("composer"), messageInput = $("message-input");
 const uploadStatus = $("upload-status"), addDialog = $("add-room-dialog"), addMemberDialog = $("add-member-dialog");
 const clearHistoryButton = $("clear-history-btn");
-let rooms = [], selectedRoom = null, sessionToken = null, memberId = null, displayName = "Agent Black Cat", lastMessageId = 0, lastChangeId = 0, lastClearThrough = 0, pollHandle = null, messageGeneration = 0;
+let rooms = [], selectedRoom = null, sessionToken = null, memberId = null, displayName = "Agent Black Cat", lastMessageId = 0, lastChangeId = 0, lastClearThrough = 0, pollHandle = null, messageGeneration = 0, pinnedMessageIds = new Set();
 let pendingAttachment = null;
 const attachmentUrls = new Set();
 const ATTACHMENT_PREFIX = "[[velochat-file:";
@@ -80,6 +80,7 @@ async function loadRooms() {
 }
 function chooseRoom(room) {
   stopPolling(); messageGeneration++; selectedRoom = room; sessionToken = null; memberId = null; lastMessageId = 0; lastChangeId = 0; lastClearThrough = 0;
+  pinnedMessageIds = new Set(); $("pinned-messages").replaceChildren(); $("pinned-messages").hidden = true;
   clearAttachmentUrls(); pendingAttachment = null; $("file-input").value = ""; addFileButtonState();
   renderRooms();
   roomTitle.textContent = displayLabel(room.name); roomSubtitle.textContent = "Sign in with the room and account passwords";
@@ -92,7 +93,7 @@ loginForm.addEventListener("submit", async event => {
   try {
     const data = await api("/api/login",{method:"POST",body:JSON.stringify({roomId:selectedRoom.id,password:passwordInput.value,name:nameInput.value.trim(),memberPassword:accountPasswordInput.value})});
     sessionToken = data.token; memberId = data.memberId; displayName = data.name; passwordInput.value = ""; accountPasswordInput.value = "";
-    messageGeneration++; lastClearThrough = Number(data.clearThrough) || 0; lastMessageId = lastClearThrough; lastChangeId = Number(data.changeCursor) || 0;
+    messageGeneration++; lastClearThrough = Number(data.clearThrough) || 0; lastMessageId = lastClearThrough; lastChangeId = Number(data.changeCursor) || 0; pinnedMessageIds = new Set();
     lockedView.hidden = true; chatWindow.hidden = false; composer.hidden = false;
     clearHistoryButton.hidden = false;
     roomSubtitle.textContent = "Unlocked · " + displayLabel(displayName);
@@ -109,7 +110,9 @@ function renderMessage(message, append = true) {
   const validSentAt = Number.isNaN(sentAt.getTime()) ? new Date() : sentAt;
   const time = node("time","message-time",validSentAt.toLocaleString([], {year:"numeric",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}));
   time.dateTime = validSentAt.toISOString();
-  const meta = node("div","message-meta"); meta.append(node("span","sender-name",sender),time);
+  const isPinned = pinnedMessageIds.has(Number(message.id));
+  const pinStatus = node("span","message-pin-status","Pinned"); pinStatus.hidden = !isPinned;
+  const meta = node("div","message-meta"); meta.append(node("span","sender-name",sender),time,pinStatus);
   article.append(meta);
   let content = message.content;
   let attachment = null;
@@ -142,8 +145,8 @@ function renderMessage(message, append = true) {
     card.append(details,download); article.append(card);
   }
   article.dataset.messageContent = content;
+  const actions = node("div","message-actions");
   if (isMine) {
-    const actions = node("div","message-actions");
     const editButton = node("button","message-action","Edit");
     editButton.type = "button";
     editButton.addEventListener("click", () => startMessageEdit(article, message, Boolean(attachment), actions));
@@ -151,14 +154,64 @@ function renderMessage(message, append = true) {
     deleteButton.type = "button";
     deleteButton.addEventListener("click", () => deleteMessage(message.id, article, deleteButton));
     actions.append(editButton, deleteButton);
-    article.append(actions);
   }
+  const pinButton = node("button","message-action message-pin-button",isPinned ? "Unpin" : "Pin");
+  pinButton.type = "button";
+  pinButton.setAttribute("aria-label",isPinned ? "Unpin message" : "Pin message");
+  pinButton.setAttribute("aria-pressed",String(isPinned));
+  pinButton.addEventListener("click",() => toggleMessagePin(message.id,article,pinButton));
+  actions.append(pinButton);
+  article.append(actions);
   if (append) {
     chatWindow.append(article);
     while (chatWindow.childElementCount > 500) chatWindow.firstElementChild?.remove();
     chatWindow.scrollTop = chatWindow.scrollHeight;
   }
   return article;
+}
+function updateMessagePin(article, isPinned) {
+  article.classList.toggle("is-pinned",isPinned);
+  const status = article.querySelector(".message-pin-status");
+  if (status) status.hidden = !isPinned;
+  const button = article.querySelector(".message-pin-button");
+  if (button) {
+    button.textContent = isPinned ? "Unpin" : "Pin";
+    button.setAttribute("aria-label",isPinned ? "Unpin message" : "Pin message");
+    button.setAttribute("aria-pressed",String(isPinned));
+  }
+}
+function renderPinnedMessages(messages) {
+  const panel = $("pinned-messages");
+  panel.replaceChildren();
+  if (!messages.length) {
+    panel.hidden = true;
+    return;
+  }
+  panel.append(node("strong","pinned-heading","Pinned messages"));
+  messages.forEach(message => {
+    const item = node("div","pinned-message");
+    item.append(node("strong","",displayLabel(message.sender)),node("span","",message.preview || ""));
+    panel.append(item);
+  });
+  panel.hidden = false;
+}
+async function toggleMessagePin(id, article, button) {
+  if (!sessionToken) return;
+  const token = sessionToken, generation = messageGeneration, messageId = Number(id);
+  const pinned = !pinnedMessageIds.has(messageId);
+  button.disabled = true;
+  try {
+    await api("/api/messages/" + encodeURIComponent(id) + "/pin",{method:"POST",body:JSON.stringify({pinned})},token);
+    if (token !== sessionToken || generation !== messageGeneration) return;
+    if (pinned) pinnedMessageIds.add(messageId);
+    else pinnedMessageIds.delete(messageId);
+    updateMessagePin(article,pinned);
+    uploadStatus.textContent = "";
+  } catch (error) {
+    if (token === sessionToken) uploadStatus.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
 }
 function startMessageEdit(article, message, hasAttachment, actions) {
   const editor = node("form","message-editor");
@@ -265,9 +318,14 @@ async function fetchMessages() {
     if (token !== sessionToken || generation !== messageGeneration) return;
     const clearThrough = Number(data.clearThrough) || 0;
     if (clearThrough > lastClearThrough) {
-      lastClearThrough = clearThrough; lastMessageId = clearThrough; clearAttachmentUrls(); chatWindow.replaceChildren();
+      lastClearThrough = clearThrough; lastMessageId = clearThrough; pinnedMessageIds = new Set(); clearAttachmentUrls(); chatWindow.replaceChildren();
+      $("pinned-messages").replaceChildren(); $("pinned-messages").hidden = true;
       return;
     }
+    const pinnedMessages = data.pinnedMessages || [];
+    pinnedMessageIds = new Set(pinnedMessages.map(message => Number(message.id)).filter(Number.isSafeInteger));
+    renderPinnedMessages(pinnedMessages);
+    chatWindow.querySelectorAll(".message").forEach(article => updateMessagePin(article,pinnedMessageIds.has(Number(article.dataset.messageId))));
     (data.messages || []).forEach(message => { renderMessage(message); lastMessageId = Math.max(lastMessageId,message.id); });
     (data.changes || []).forEach(change => { applyMessageChange(change); lastChangeId = Math.max(lastChangeId,change.eventId); });
   } catch (error) {
@@ -319,7 +377,7 @@ function resizeInput() { messageInput.style.height="auto"; messageInput.style.he
 messageInput.addEventListener("input",resizeInput);
 messageInput.addEventListener("keydown",event=>{ if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();composer.requestSubmit();} });
 function lockRoom(reason="Room locked.") {
-  stopPolling(); messageGeneration++; sessionToken=null; memberId=null; lastMessageId=0; lastChangeId=0; lastClearThrough=0; clearAttachmentUrls(); pendingAttachment=null; $("file-input").value=""; addFileButtonState(); chatWindow.replaceChildren();
+  stopPolling(); messageGeneration++; sessionToken=null; memberId=null; lastMessageId=0; lastChangeId=0; lastClearThrough=0; pinnedMessageIds=new Set(); $("pinned-messages").replaceChildren(); $("pinned-messages").hidden=true; clearAttachmentUrls(); pendingAttachment=null; $("file-input").value=""; addFileButtonState(); chatWindow.replaceChildren();
   roomSubtitle.textContent="Locked"; showLocked("This room is locked.",reason,true);
 }
 $("lock-btn").addEventListener("click",()=>lockRoom());
@@ -330,7 +388,7 @@ $("clear-history-btn").addEventListener("click",async()=>{
   try {
     const data=await api("/api/history/clear",{method:"POST"},token);
     if (token!==sessionToken || account!==memberId) return;
-    lastMessageId=Number(data.clearedThrough)||0; lastClearThrough=lastMessageId; lastChangeId=Number(data.changesThrough)||0; clearAttachmentUrls(); chatWindow.replaceChildren();
+    lastMessageId=Number(data.clearedThrough)||0; lastClearThrough=lastMessageId; lastChangeId=Number(data.changesThrough)||0; pinnedMessageIds=new Set(); $("pinned-messages").replaceChildren(); $("pinned-messages").hidden=true; clearAttachmentUrls(); chatWindow.replaceChildren();
     uploadStatus.textContent="Your history was cleared. Other participants can still see theirs.";
   } catch(error) {
     if (token===sessionToken) uploadStatus.textContent=error.message;
